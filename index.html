@@ -3059,8 +3059,8 @@ function sf(el,color){
 }
 function op(id){document.getElementById(id).classList.add('open');}
 function openPopup(id) {
-  if ((id === 'pp-proj' || id === 'pp-work') && !canManageProjects()) {
-    alert('僅管理員可開案或建立工作項目');
+  if ((id === 'pp-proj' || id === 'pp-work') && !isPMRole()) {
+    alert('僅 PM 或管理員可開案或建立工作項目');
     return;
   }
   preparePopup(id);
@@ -4433,7 +4433,7 @@ function setWorkItemsImportSaving(saving) {
 }
 
 function saveProjectImport() {
-  if (!canManageProjects()) { alert('僅管理員可開案'); return; }
+  if (!isPMRole()) { alert('僅 PM 或管理員可開案'); return; }
   if (projectImportSaving) return;
   var name = document.getElementById('np-name').value.trim();
   if (!name) { alert('請填寫標案名稱（或新增服務建議書自動帶入）'); return; }
@@ -6197,11 +6197,11 @@ function applyRolePermissions() {
     var pageId = m ? m[1] : '';
     btn.style.display = allowed.indexOf(pageId) >= 0 ? '' : 'none';
   });
-  var canStruct = canManageProjects();
+  var canCreateStruct = isPMRole();
   var addProj = document.getElementById('btn-add-proj');
   var addWi = document.getElementById('btn-add-wi');
-  if (addProj) addProj.style.display = canStruct ? '' : 'none';
-  if (addWi) addWi.style.display = canStruct ? '' : 'none';
+  if (addProj) addProj.style.display = canCreateStruct ? '' : 'none';
+  if (addWi) addWi.style.display = canCreateStruct ? '' : 'none';
   var activePage = document.querySelector('.page.active');
   if (activePage && allowed.indexOf(activePage.id) < 0 && allowed[0]) {
     var fallbackTab = document.querySelector('.tbar-tab[onclick*="' + allowed[0] + '"]');
@@ -21199,7 +21199,7 @@ function refreshFormSelects() {
 }
 
 function saveWorkItems() {
-  if (!canManageProjects()) { alert('僅管理員可建立工作項目'); return; }
+  if (!isPMRole()) { alert('僅 PM 或管理員可建立工作項目'); return; }
   if (workItemsImportSaving) return;
   var projId = document.getElementById('nw-proj').value;
   if (!projId) { alert('請選擇標案'); return; }

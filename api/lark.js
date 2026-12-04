@@ -9926,6 +9926,14 @@ function extractApplicantOpenIdHint(body) {
   return String(b.applicantOpenId || b.applicant_open_id || '').trim();
 }
 
+async function requireProjectCreator(req) {
+  const gate = await requireSignedInMember(req);
+  if (!gate.ok) return gate;
+  const role = gate.auth && gate.auth.role;
+  if (isAdminRoleToken(role) || role === 'PM') return gate;
+  return { ok: false, status: 403, error: '僅 PM 或管理員可新增服務建議書與工作項目' };
+}
+
 async function requireAdminUser(req, deniedMessage) {
   const userAccessToken = extractUserAccessToken(req);
   const auth = await checkMemberAuthorization(userAccessToken);
@@ -11879,7 +11887,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'project-import' && req.method === 'POST') {
-      const projGate = await requireAdminUser(req, '僅管理員可開案');
+      const projGate = await requireProjectCreator(req);
       if (!projGate.ok) return res.status(projGate.status).json({ error: projGate.error });
       const tenantToken = await getToken();
       const userAccessToken = extractUserAccessToken(req);
@@ -11901,7 +11909,7 @@ export default async function handler(req, res) {
     }
 
     if (action === 'workitems-import' && req.method === 'POST') {
-      const wiGate = await requireAdminUser(req, '僅管理員可建立工作項目');
+      const wiGate = await requireProjectCreator(req);
       if (!wiGate.ok) return res.status(wiGate.status).json({ error: wiGate.error });
       const tenantToken = await getToken();
       const userAccessToken = extractUserAccessToken(req);
@@ -12081,7 +12089,7 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       if (!tableIdFor(table)) return res.status(400).json({ error: 'Invalid table' });
       if (isProjectStructureTable(table)) {
-        const structGate = await requireAdminUser(req, table === 'projects' ? '僅管理員可開案' : '僅管理員可建立工作項目');
+        const structGate = await requireProjectCreator(req);
         if (!structGate.ok) return res.status(structGate.status).json({ error: structGate.error });
       }
       const applicantHint = extractApplicantOpenIdHint(req.body);
