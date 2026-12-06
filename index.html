@@ -211,6 +211,12 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .tdesc{font-size:11px;font-weight:normal !important;margin-top:3px;line-height:1.4;padding-right:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t2)}
 .ti-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
 .ti-assignee{font-size:11px;color:var(--t3);line-height:1.2;margin-left:auto;flex-shrink:0}
+.ti-cam{flex:0 0 auto;width:32px;height:32px;margin-left:6px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--t2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.ti-cam svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ti-cam:hover{border-color:var(--accent);color:var(--accent)}
+.ti-cam.is-busy{opacity:.45;pointer-events:none}
+.ti-cam.is-done{border-color:#2e7d32;color:#2e7d32}
+#task-cam-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 .ti-status{font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px;flex-shrink:0;white-space:nowrap;line-height:1.4}
 .ti-status.pending{background:#f0f0f0;color:#888}
 .ti-status.doing{background:#e8f5e9;color:#2e7d32}
@@ -1711,6 +1717,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
       <div class="tl2" id="task-list-body">
         <div style="padding:12px;color:var(--t3);font-size:11px">載入中...</div>
       </div>
+      <input type="file" id="task-cam-input" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true" onchange="onTaskCameraSelect(this.files)">
     </div>
   </div>
 </div>
@@ -8767,6 +8774,11 @@ function renderTaskRow(t, opts) {
   if (!opts.hideAssignee) {
     html += '<span class="ti-assignee">' + escHtml(t.assigneeShort || shortPersonLabel(t.assignee)) + '</span>';
   }
+  if (isPMRole()) {
+    html += '<button type="button" class="ti-cam" data-task="' + escAttr(t.id) + '" title="拍照加到這個任務" aria-label="拍照" onclick="openTaskCamera(this, event)">';
+    html += '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7.5L9.6 6h4.8l1.1 1.5H19a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1h3.5z"/><circle cx="12" cy="13" r="3.2"/></svg>';
+    html += '</button>';
+  }
   html += '</div>';
   if (kind === 'doing' || (kind === 'overdue' && t.progress > 0 && t.progress < 100)) {
     html += '<div class="tpb"><div class="tpf" style="width:' + Math.max(4, Math.min(100, t.progress || 0)) + '%"></div></div>';
@@ -12508,6 +12520,69 @@ function postAttachmentUpload(file, table) {
         resolve({ file_token: res.file_token, name: file.name, size: file.size });
       });
     }).catch(reject);
+  });
+}
+
+var taskCameraTaskId = '';
+var taskCameraBtn = null;
+
+function openTaskCamera(btn, ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  if (!isPMRole() || !btn) return;
+  taskCameraTaskId = btn.getAttribute('data-task') || '';
+  taskCameraBtn = btn;
+  var input = document.getElementById('task-cam-input');
+  if (!input || !taskCameraTaskId) return;
+  input.value = '';
+  input.click();
+}
+
+function onTaskCameraSelect(fileList) {
+  var taskId = taskCameraTaskId;
+  var btn = taskCameraBtn;
+  var file = fileList && fileList[0];
+  var input = document.getElementById('task-cam-input');
+  if (input) input.value = '';
+  taskCameraTaskId = '';
+  taskCameraBtn = null;
+  if (!taskId || !file || !isPMRole()) return;
+  var ctx = getTaskContext(taskId);
+  if (!ctx) { alert('找不到此任務'); return; }
+  if (btn) btn.classList.add('is-busy');
+  var stamp = new Date();
+  var photoName = '照片-' + stamp.getFullYear()
+    + String(stamp.getMonth() + 1).padStart(2, '0')
+    + String(stamp.getDate()).padStart(2, '0') + '-'
+    + String(stamp.getHours()).padStart(2, '0')
+    + String(stamp.getMinutes()).padStart(2, '0') + '.jpg';
+  prepareUploadFile(file).then(function(prepared) {
+    var named = new File([prepared], photoName, { type: prepared.type || file.type || 'image/jpeg', lastModified: Date.now() });
+    return postAttachmentUpload(named, 'tasks');
+  }).then(function(res) {
+    var existing = normalizeTaskAttachments(ctx.f['附件']);
+    var merged = existing.concat([{
+      file_token: res.file_token,
+      name: res.name || photoName,
+      size: res.size || 0,
+      existing: true
+    }]);
+    return apiPut('tasks', taskId, {
+      '附件': merged.map(function(a) { return { file_token: a.file_token }; })
+    }).then(function() {
+      ctx.f['附件'] = merged;
+      var rec = tasksData.find(function(t) { return t.record_id === taskId; });
+      if (rec) rec.fields['附件'] = merged;
+      taskPendingAttachments[taskId] = merged.slice();
+      if (currentTaskId === taskId) renderTaskAttachList();
+      if (btn) {
+        btn.classList.remove('is-busy');
+        btn.classList.add('is-done');
+        setTimeout(function() { btn.classList.remove('is-done'); }, 1400);
+      }
+    });
+  }).catch(function(err) {
+    if (btn) btn.classList.remove('is-busy');
+    alert('照片上傳失敗：' + (err.message || '請稍後再試'));
   });
 }
 
