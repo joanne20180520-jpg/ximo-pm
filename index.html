@@ -466,6 +466,14 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .qp-actions{display:flex;gap:8px;margin-top:10px}
 .qp-actions button{flex:1;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--sf2);font-size:13px}
 .qp-empty{color:var(--t3);font-size:12px;padding:8px 0}
+.j-photo-row{display:flex;gap:6px;overflow:auto;margin-top:6px}
+.j-photo-thumb,.j-photo-retry{width:64px;height:64px;object-fit:cover;border-radius:8px;background:#eee;flex:0 0 64px}
+.j-photo-retry{border:1px solid var(--border);font-size:16px}
+.photo-lightbox{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#fff}
+.photo-lightbox[hidden]{display:none !important}
+.photo-lightbox img{max-width:92vw;max-height:70vh;object-fit:contain}
+.photo-lightbox-bar{display:flex;gap:8px}
+.photo-lightbox-bar button,.photo-lightbox-bar a{color:#fff;background:transparent;border:1px solid rgba(255,255,255,.4);border-radius:8px;padding:6px 10px;font-size:13px}
 .j-dash-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .j-kpi-card{background:var(--j-paper-card);border:1px solid var(--j-line);border-radius:16px;padding:14px 16px;box-shadow:0 1px 4px rgba(0,0,0,.04)}
 .j-kpi-label{font-size:12px;color:var(--j-ink-soft);margin-bottom:6px}
@@ -2408,6 +2416,15 @@ button.btn-loading::after{content:'…';margin-left:2px}
       <button type="button" onclick="toggleQuickPhotoAll()">看全部</button>
       <button type="button" onclick="deferQuickPhotos()">稍後再歸類</button>
     </div>
+  </div>
+</div>
+<div class="photo-lightbox" id="photo-lightbox" hidden>
+  <img id="photo-lightbox-img" alt="">
+  <div class="photo-lightbox-bar">
+    <button type="button" onclick="stepPhotoLightbox(-1)">上一張</button>
+    <button type="button" onclick="stepPhotoLightbox(1)">下一張</button>
+    <a id="photo-lightbox-dl" href="#" target="_blank" rel="noopener">下載</a>
+    <button type="button" onclick="closePhotoLightbox()">關閉</button>
   </div>
 </div>
 </div>
@@ -12568,7 +12585,9 @@ function renderTaskAttachList() {
     var name = escHtml(item.name || '附件');
     var thumb = item.previewUrl
       ? '<img class="attach-thumb" src="' + escAttr(item.previewUrl) + '" alt="">'
-      : '';
+      : (item.file_token && /^照片-\d{8}-/.test(item.name || '')
+        ? '<img class="j-photo-thumb" alt="" data-token="' + escAttr(item.file_token) + '" data-task="' + escAttr(currentTaskId) + '">'
+        : '');
     var dlBtn = item.file_token
       ? '<button type="button" class="attach-item-link" onclick="event.stopPropagation();downloadTaskAttachment(\'' + escAttr(item.file_token) + '\')">下載</button>'
       : '';
@@ -12578,6 +12597,7 @@ function renderTaskAttachList() {
     html += '<div class="attach-item">' + thumb + '<span class="attach-item-name">' + name + '</span>' + dlBtn + rmBtn + '</div>';
   });
   listEl.innerHTML = html;
+  observeJournalPhotos(listEl);
 }
 function onTaskAttachSelect(fileList) {
   if (!isPMRole() || !currentTaskId || !fileList || !fileList.length) return;
@@ -14926,6 +14946,7 @@ function journalCardTaskItems(rec, fieldKey, label, type) {
     if (desc) html += '<span class="jc-task-desc">' + escHtml(desc) + '</span>';
     html += '</span>';
     if (notes[taskId]) html += '<div class="jc-task-note">' + escHtml(notes[taskId]) + '</div>';
+    html += journalPhotoRowHtml(taskId, journalRecordDayStart(rec));
     html += '</div>';
   });
   html += '</div></div>';
@@ -15497,6 +15518,151 @@ function setJournalWiTab(key, tab, ev) {
   renderJournalPage();
 }
 
+var attachmentUrlCache = {};
+var attachmentUrlQueue = [];
+var attachmentUrlActive = 0;
+var journalPhotoObserver = null;
+var loggedAttachmentShape = false;
+var lightboxPhotos = [];
+var lightboxIndex = 0;
+var lightboxTaskId = '';
+
+function ymdFromMs(ms) {
+  var d = new Date(ms);
+  function p2(n) { return String(n).padStart(2, '0'); }
+  return String(d.getFullYear()) + p2(d.getMonth() + 1) + p2(d.getDate());
+}
+function journalRecordDayStart(rec) {
+  var ts = journalTs(rec) || getSelectedJournalDayStart();
+  var d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+function getTaskPhotosForDay(taskId, dayStartMs) {
+  var rec = tasksData.find(function(t) { return t.record_id === taskId; });
+  var raw = rec && rec.fields ? rec.fields['附件'] : null;
+  if (!loggedAttachmentShape && raw && raw[0] && typeof raw[0] === 'object') {
+    loggedAttachmentShape = true;
+    console.log('Lark 附件欄位', Object.keys(raw[0]), raw[0]);
+  }
+  var day = ymdFromMs(dayStartMs);
+  return normalizeTaskAttachments(raw).filter(function(a) {
+    var m = String(a.name || '').match(/^照片-(\d{8})-/);
+    return !!(m && m[1] === day);
+  });
+}
+function getAttachmentUrl(fileToken, taskId) {
+  var hit = attachmentUrlCache[fileToken];
+  if (hit && Date.now() - hit.ts < 8 * 60 * 1000) return Promise.resolve(hit.url);
+  return new Promise(function(resolve, reject) {
+    attachmentUrlQueue.push({ fileToken: fileToken, taskId: taskId, resolve: resolve, reject: reject });
+    pumpAttachmentUrls();
+  });
+}
+function pumpAttachmentUrls() {
+  while (attachmentUrlActive < 4 && attachmentUrlQueue.length) {
+    var job = attachmentUrlQueue.shift();
+    attachmentUrlActive += 1;
+    var q = 'action=download-attachment&fileToken=' + encodeURIComponent(job.fileToken) + '&table=tasks';
+    if (job.taskId) q += '&recordId=' + encodeURIComponent(job.taskId);
+    fetch(apiUrl(q)).then(function(r) { return r.json(); }).then(function(res) {
+      if (!res || !res.url) throw new Error((res && res.error) || '無法取得照片');
+      attachmentUrlCache[job.fileToken] = { url: res.url, ts: Date.now() };
+      job.resolve(res.url);
+    }).catch(function(err) { job.reject(err); }).then(function() {
+      attachmentUrlActive -= 1;
+      pumpAttachmentUrls();
+    });
+  }
+}
+function loadJournalPhoto(img) {
+  if (!img || !img.getAttribute) return;
+  var token = img.getAttribute('data-token');
+  var taskId = img.getAttribute('data-task') || '';
+  if (!token) return;
+  getAttachmentUrl(token, taskId).then(function(url) {
+    img.src = url;
+  }).catch(function() {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'j-photo-retry';
+    btn.textContent = '↻';
+    btn.setAttribute('data-token', token);
+    btn.setAttribute('data-task', taskId);
+    btn.onclick = function() { retryJournalPhoto(btn); };
+    if (img.parentNode) img.parentNode.replaceChild(btn, img);
+  });
+}
+function retryJournalPhoto(btn) {
+  var img = document.createElement('img');
+  img.className = 'j-photo-thumb';
+  img.alt = '';
+  img.setAttribute('data-token', btn.getAttribute('data-token') || '');
+  img.setAttribute('data-task', btn.getAttribute('data-task') || '');
+  if (btn.parentNode) btn.parentNode.replaceChild(img, btn);
+  loadJournalPhoto(img);
+}
+function observeJournalPhotos(root) {
+  if (!root || !root.querySelectorAll) return;
+  var imgs = root.querySelectorAll('img[data-token]');
+  if (!imgs.length) return;
+  if (!window.IntersectionObserver) {
+    Array.prototype.forEach.call(imgs, loadJournalPhoto);
+    return;
+  }
+  if (!journalPhotoObserver) {
+    journalPhotoObserver = new IntersectionObserver(function(entries) {
+      entries.forEach(function(en) {
+        if (!en.isIntersecting) return;
+        journalPhotoObserver.unobserve(en.target);
+        loadJournalPhoto(en.target);
+      });
+    }, { rootMargin: '80px' });
+  }
+  Array.prototype.forEach.call(imgs, function(img) { journalPhotoObserver.observe(img); });
+}
+function journalPhotoRowHtml(taskId, dayStart) {
+  var photos = getTaskPhotosForDay(taskId, dayStart);
+  if (!photos.length) return '';
+  var html = '<div class="j-photo-row">';
+  photos.forEach(function(p, i) {
+    html += '<img class="j-photo-thumb" alt="" data-token="' + escAttr(p.file_token) + '" data-task="' + escAttr(taskId) + '" onclick="openPhotoLightbox(\'' + taskId + '\',' + dayStart + ',' + i + ')">';
+  });
+  html += '</div>';
+  return html;
+}
+function openPhotoLightbox(taskId, dayStart, index) {
+  lightboxPhotos = getTaskPhotosForDay(taskId, dayStart);
+  lightboxTaskId = taskId;
+  lightboxIndex = index || 0;
+  var box = document.getElementById('photo-lightbox');
+  if (!box || !lightboxPhotos.length) return;
+  box.hidden = false;
+  showLightboxPhoto();
+}
+function closePhotoLightbox() {
+  var box = document.getElementById('photo-lightbox');
+  if (box) box.hidden = true;
+}
+function stepPhotoLightbox(step) {
+  if (!lightboxPhotos.length) return;
+  lightboxIndex = (lightboxIndex + step + lightboxPhotos.length) % lightboxPhotos.length;
+  showLightboxPhoto();
+}
+function showLightboxPhoto() {
+  var photo = lightboxPhotos[lightboxIndex];
+  var img = document.getElementById('photo-lightbox-img');
+  var link = document.getElementById('photo-lightbox-dl');
+  if (!photo || !img) return;
+  img.removeAttribute('src');
+  getAttachmentUrl(photo.file_token, lightboxTaskId).then(function(url) {
+    img.src = url;
+    if (link) link.href = url;
+  }).catch(function() {
+    img.alt = '照片載入失敗';
+  });
+}
+
 function renderJournalTaskCard(item, kind) {
   var title = item.name || '任務';
   var desc = (item.desc || '').trim();
@@ -15519,6 +15685,7 @@ function renderJournalTaskCard(item, kind) {
   if (item && item.assignee) html += '<div class="j-wi-task-who">' + escHtml(item.assignee) + '</div>';
   if (desc) html += '<p class="j-wi-task-desc">' + escHtml(desc) + '</p>';
   if (remark) html += '<p class="j-wi-task-remark">' + escHtml(remark) + '</p>';
+  html += journalPhotoRowHtml(item.id, getSelectedJournalDayStart());
   if (isBlock && item.id) {
     html += '<div class="j-proj-block-actions">';
     html += '<select class="jc-block-status"><option value="">調整狀態…</option>';
@@ -15762,6 +15929,7 @@ function renderJournalDashboard(area) {
   html += '</div>';
 
   area.innerHTML = html;
+  observeJournalPhotos(area);
 }
 
 function renderJournalPage() {
