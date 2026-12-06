@@ -8992,7 +8992,7 @@ function getFilteredTaskItems() {
     var projName = wi ? (wi.project || '其他') : '其他';
     var projRec = projectsData.find(function(p) { return (p.fields['標案名稱'] || '') === projName; });
     if (projRec && !isProjectVisible(projRec)) return;
-    if (projRec && !isProjectSelected(projRec)) return;
+    if (projRec && selectedProjectIds.size && !isProjectSelected(projRec)) return;
     if (!isTaskAssignedToMe(f['負責人'])) return;
     var progress = parseProgressVal(f['進度狀態'], f['進度數值']);
     var assignee = personName(f['負責人']) || '未指定';

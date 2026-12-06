@@ -10416,7 +10416,7 @@ async function projectIdsForWrite(token, table, recordId, body) {
   } catch (e) {}
   return [];
 }
-async function assertPmCanWrite(req, table, recordId, body) {
+async function assertPmCanWrite(req, table, recordId, body, action) {
   const scoped = { tasks: 1, expenses: 1, milestones: 1, designs: 1, journal: 1, payments: 1 };
   if (!scoped[table]) return { ok: true };
   const gate = await requireSignedInMember(req);
@@ -10424,8 +10424,8 @@ async function assertPmCanWrite(req, table, recordId, body) {
   const role = gate.auth.role;
   if (isAdminRoleToken(role)) return { ok: true };
   if (role !== 'PM') return { ok: true };
-  // 新增任務不限自己的標案：主 PM 會把任務派給其他人
-  if (table === 'tasks' && !recordId) return { ok: true };
+  // 任務的新增與修改不限自己的標案（含把照片附上）；刪除仍要是負責人或該標案的人
+  if (table === 'tasks' && action !== 'delete') return { ok: true };
   const user = gate.auth.user;
   const token = await getToken();
   const ids = await projectIdsForWrite(token, table, recordId, body || {});
@@ -12451,7 +12451,7 @@ export default async function handler(req, res) {
           }
         }
       }
-      const delGate = await assertPmCanWrite(req, table, recordId, {});
+      const delGate = await assertPmCanWrite(req, table, recordId, {}, 'delete');
       if (!delGate.ok) return res.status(delGate.status).json({ error: delGate.error });
       const tableAppToken = appTokenForTable(table);
       if (table === 'tasks') {
