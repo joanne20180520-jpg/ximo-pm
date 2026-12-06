@@ -443,6 +443,29 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .j-date-block{padding:4px 10px;border:1px solid var(--border);border-radius:var(--rs);background:var(--sf2);font-size:11px;cursor:pointer;font-weight:600;color:var(--t2)}
 .j-date-block:hover{border-color:var(--j-stuck);color:var(--j-stuck)}
 .j-date-block.active{background:var(--j-stuck);color:#fff;border-color:var(--j-stuck)}
+.fab-camera{position:fixed;right:16px;bottom:18px;z-index:80;width:58px;height:58px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;box-shadow:0 6px 16px rgba(0,0,0,.18);cursor:pointer}
+.fab-camera[hidden],.fab-camera-badge[hidden],.qp-sheet[hidden]{display:none !important}
+.fab-camera input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
+.fab-camera-badge{position:fixed;right:16px;bottom:84px;z-index:80;min-width:58px;height:32px;padding:0 10px;border:0;border-radius:16px;background:#111;color:#fff;font-size:12px;font-weight:700}
+.qp-sheet{position:fixed;inset:0;z-index:90}
+.qp-mask{position:absolute;inset:0;background:rgba(0,0,0,.35)}
+.qp-panel{position:absolute;left:0;right:0;bottom:0;max-height:78vh;overflow:auto;background:#fff;border-radius:16px 16px 0 0;padding:14px 14px 22px}
+.qp-thumbs{display:flex;gap:8px;overflow:auto;padding-bottom:8px}
+.qp-thumb{position:relative;width:64px;height:64px;flex:0 0 64px}
+.qp-thumb img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+.qp-thumb button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border:0;border-radius:50%;background:#111;color:#fff;font-size:12px}
+.qp-again{display:inline-flex;position:relative;margin:4px 0 10px;padding:6px 12px;border:1px dashed var(--border);border-radius:8px;font-size:13px}
+.qp-again input{position:absolute;inset:0;opacity:0;font-size:16px}
+.qp-title{font-size:15px;font-weight:700;margin:6px 0}
+.qp-search{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:16px;margin-bottom:8px}
+.qp-task{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--border);background:#fff;padding:8px 2px}
+.qp-k{display:inline-block;min-width:42px;margin-right:6px;color:var(--accent);font-size:12px;font-weight:700}
+.qp-n{font-size:14px;font-weight:650}
+.qp-m{display:block;color:var(--t3);font-size:12px;margin-top:2px}
+.qp-group{font-size:11px;color:var(--t3);padding:8px 2px 2px}
+.qp-actions{display:flex;gap:8px;margin-top:10px}
+.qp-actions button{flex:1;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--sf2);font-size:13px}
+.qp-empty{color:var(--t3);font-size:12px;padding:8px 0}
 .j-dash-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .j-kpi-card{background:var(--j-paper-card);border:1px solid var(--j-line);border-radius:16px;padding:14px 16px;box-shadow:0 1px 4px rgba(0,0,0,.04)}
 .j-kpi-label{font-size:12px;color:var(--j-ink-soft);margin-bottom:6px}
@@ -2367,6 +2390,26 @@ button.btn-loading::after{content:'…';margin-left:2px}
   <span id="undo-toast-msg">已刪除（5 秒內可復原）</span>
   <button class="undo-btn" onclick="undoLast()">↩ 復原</button>
 </div>
+<label class="fab-camera" id="fab-camera" hidden>拍照
+  <input id="fab-cam-file" type="file" accept="image/*" capture="environment" onchange="onQuickPhotoPicked(this)">
+</label>
+<button type="button" class="fab-camera-badge" id="fab-camera-badge" hidden onclick="openQuickPhotoSheet()"></button>
+<div class="qp-sheet" id="qp-sheet" hidden>
+  <div class="qp-mask" onclick="closeQuickPhotoSheet()"></div>
+  <div class="qp-panel">
+    <div class="qp-thumbs" id="qp-thumbs"></div>
+    <label class="qp-again">再拍一張
+      <input type="file" accept="image/*" capture="environment" onchange="onQuickPhotoPicked(this)">
+    </label>
+    <div class="qp-title">這些照片是哪個任務？</div>
+    <input class="qp-search" id="qp-search" placeholder="搜尋任務" oninput="onQuickPhotoSearch(this.value)">
+    <div id="qp-cands"></div>
+    <div class="qp-actions">
+      <button type="button" onclick="toggleQuickPhotoAll()">看全部</button>
+      <button type="button" onclick="deferQuickPhotos()">稍後再歸類</button>
+    </div>
+  </div>
+</div>
 </div>
 <script>
   // ── 全域防連點 + 點擊顏色回饋 ──
@@ -2659,6 +2702,7 @@ if (typeof window !== 'undefined') {
       closeMobileNav();
       closeMobileSheet();
     }
+    syncQuickPhotoFab();
   });
 }
 function tgp(row, e) {
@@ -2734,6 +2778,7 @@ function sw(btn,id){
     });
   }
   if(id==='pg-ai') { renderAiPage(); syncAiComposerBounds(); }
+  syncQuickPhotoFab();
 }
 
 var DEEP_LINK_STORAGE_KEY = 'ximo-deeplink-page';
@@ -5660,6 +5705,15 @@ function undoLast() {
   var last = undoStack.pop();
   if (!last) return;
   hideUndoToast();
+  if (last.type === 'photo-batch') {
+    mergeTaskAttachmentsAndSave(last.taskId, [], last.tokens).then(function() {
+      if (currentTaskId === last.taskId) renderTaskAttachList();
+      showUndoToast('已拿掉剛加的照片', false);
+    }).catch(function(err) {
+      alert('復原失敗：' + (err.message || '請稍後再試'));
+    });
+    return;
+  }
   if (last.type === 'delete') {
     var pending = last.recordId ? pendingHardDeletes[last.recordId] : null;
     if (pending) {
@@ -6270,6 +6324,7 @@ function applyRolePermissions() {
     document.body.classList.remove('role-accountant');
   }
   refreshMobileNav();
+  syncQuickPhotoFab();
 }
 
 function readAuthCache(opts) {
@@ -12735,7 +12790,7 @@ function onTaskDetailCameraChange(input) {
   var file = input && input.files && input.files[0];
   if (input) input.value = '';
   if (!file || !currentTaskId) return;
-  saveTaskPhoto(currentTaskId, file, document.getElementById('td-cam-btn'));
+  commitQuickPhotos(currentTaskId, [file]);
 }
 
 function onTaskRowCameraChange(input) {
@@ -12744,7 +12799,7 @@ function onTaskRowCameraChange(input) {
   var taskId = label ? (label.getAttribute('data-task') || '') : '';
   if (input) input.value = '';
   if (!file || !taskId) return;
-  saveTaskPhoto(taskId, file, label);
+  commitQuickPhotos(taskId, [file]);
 }
 
 function saveTaskPhoto(taskId, file, btn) {
@@ -12804,6 +12859,309 @@ function saveTaskPhoto(taskId, file, btn) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     if (currentTaskId === taskId) renderTaskAttachList();
     if (btn) btn.classList.remove('is-busy');
+    alert('照片上傳失敗：' + (err.message || '請稍後再試'));
+  });
+}
+
+var quickPhotoBatch = [];
+var quickPhotoSearch = '';
+var quickPhotoShowAll = false;
+var quickPhotoBusy = false;
+var LAST_PHOTO_TASK_KEY = 'ximo-last-photo-task';
+
+function syncQuickPhotoFab() {
+  var fab = document.getElementById('fab-camera');
+  var badge = document.getElementById('fab-camera-badge');
+  if (!fab) return;
+  var ai = document.getElementById('pg-ai');
+  var onAi = ai && ai.classList.contains('active');
+  var show = isMobileLayout() && isPMRole() && !onAi;
+  fab.hidden = !show;
+  if (badge) {
+    badge.hidden = !show || !quickPhotoBatch.length;
+    badge.textContent = quickPhotoBatch.length ? (quickPhotoBatch.length + ' 張待歸類') : '';
+  }
+}
+function onQuickPhotoPicked(input) {
+  var file = input && input.files && input.files[0];
+  if (input) input.value = '';
+  if (!file) return;
+  var previewUrl = '';
+  try { previewUrl = URL.createObjectURL(file); } catch (e) {}
+  quickPhotoBatch.push({
+    id: 'qp-' + Date.now() + '-' + quickPhotoBatch.length,
+    file: file,
+    previewUrl: previewUrl
+  });
+  openQuickPhotoSheet();
+}
+function openQuickPhotoSheet() {
+  var sheet = document.getElementById('qp-sheet');
+  if (!sheet) return;
+  sheet.hidden = false;
+  renderQuickPhotoSheet();
+  syncQuickPhotoFab();
+}
+function closeQuickPhotoSheet() {
+  var sheet = document.getElementById('qp-sheet');
+  if (sheet) sheet.hidden = true;
+  syncQuickPhotoFab();
+}
+function deferQuickPhotos() {
+  closeQuickPhotoSheet();
+}
+function removeQuickPhotoItem(id) {
+  quickPhotoBatch = quickPhotoBatch.filter(function(item) {
+    if (item.id !== id) return true;
+    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    return false;
+  });
+  if (!quickPhotoBatch.length) closeQuickPhotoSheet();
+  else renderQuickPhotoSheet();
+  syncQuickPhotoFab();
+}
+function onQuickPhotoSearch(val) {
+  quickPhotoSearch = String(val || '');
+  quickPhotoShowAll = false;
+  renderQuickPhotoCandidates();
+}
+function toggleQuickPhotoAll() {
+  quickPhotoShowAll = !quickPhotoShowAll;
+  quickPhotoSearch = '';
+  var input = document.getElementById('qp-search');
+  if (input) input.value = '';
+  renderQuickPhotoCandidates();
+}
+function getPhotoTaskCandidates() {
+  var q = quickPhotoSearch.trim().toLowerCase();
+  var seen = {};
+  var list = [];
+  function add(task) {
+    if (!task || !task.record_id || seen[task.record_id]) return;
+    if (!canEditTask(task)) return;
+    seen[task.record_id] = 1;
+    list.push(task);
+  }
+  if (!q && !quickPhotoShowAll) {
+    var lastId = '';
+    try { lastId = localStorage.getItem(LAST_PHOTO_TASK_KEY) || ''; } catch (e) {}
+    if (lastId) add(tasksData.find(function(t) { return t.record_id === lastId; }));
+    var end = new Date();
+    end.setHours(23, 59, 59, 999);
+    var due = tasksData.filter(function(t) {
+      if (!canEditTask(t)) return false;
+      var ctx = getTaskContext(t.record_id);
+      if (!ctx || ctx.progress >= 100) return false;
+      var dueTs = Number(ctx.dueTs) || 0;
+      var going = ctx.progress > 0;
+      return going || (dueTs && dueTs <= end.getTime());
+    }).sort(function(a, b) {
+      var da = Number((getTaskContext(a.record_id) || {}).dueTs) || 9e15;
+      var db = Number((getTaskContext(b.record_id) || {}).dueTs) || 9e15;
+      return da - db;
+    });
+    due.forEach(add);
+    var day = new Date();
+    day.setHours(0, 0, 0, 0);
+    findDailyJournalRecords(day.getTime(), getMyPersonName()).forEach(function(rec) {
+      ['進行中任務', '已完成今日任務', '卡關任務', '明日預計任務'].forEach(function(key) {
+        getLinkIds(rec.fields[key]).forEach(function(id) {
+          add(tasksData.find(function(t) { return t.record_id === id; }));
+        });
+      });
+    });
+    return list.slice(0, 6);
+  }
+  tasksData.forEach(function(t) {
+    if (!canEditTask(t)) return;
+    var ctx = getTaskContext(t.record_id);
+    if (!ctx) return;
+    var blob = ((ctx.projName || '') + ' ' + (ctx.f['任務名稱'] || '') + ' ' + (ctx.wiName || '')).toLowerCase();
+    if (q && blob.indexOf(q) < 0) return;
+    add(t);
+  });
+  list.sort(function(a, b) {
+    var ca = getTaskContext(a.record_id) || {};
+    var cb = getTaskContext(b.record_id) || {};
+    var pa = ca.projName || '';
+    var pb = cb.projName || '';
+    if (pa !== pb) return pa.localeCompare(pb, 'zh-Hant');
+    var wa = ca.wiName || '';
+    var wb = cb.wiName || '';
+    if (wa !== wb) return wa.localeCompare(wb, 'zh-Hant');
+    var na = (ca.f && ca.f['任務名稱']) || '';
+    var nb = (cb.f && cb.f['任務名稱']) || '';
+    return na.localeCompare(nb, 'zh-Hant');
+  });
+  return list;
+}
+function renderQuickPhotoCandidates() {
+  var box = document.getElementById('qp-cands');
+  if (!box) return;
+  var tasks = getPhotoTaskCandidates();
+  var grouped = quickPhotoShowAll && !quickPhotoSearch.trim();
+  var html = '';
+  var lastGroup = '';
+  tasks.forEach(function(t) {
+    var ctx = getTaskContext(t.record_id);
+    if (!ctx) return;
+    if (grouped) {
+      var g = (ctx.projName || '其他') + ' · ' + (ctx.wiName || '其他');
+      if (g !== lastGroup) {
+        html += '<div class="qp-group">' + escHtml(g) + '</div>';
+        lastGroup = g;
+      }
+    }
+    html += '<button type="button" class="qp-task" onclick="commitQuickPhotos(\'' + t.record_id + '\')">';
+    html += '<span class="qp-k">' + escHtml(shortProjLabel(ctx.projName)) + '</span>';
+    html += '<span class="qp-n">' + escHtml(ctx.f['任務名稱'] || '任務') + '</span>';
+    html += '<span class="qp-m">' + escHtml(ctx.wiName || '') + (ctx.wiName ? ' · ' : '') + (ctx.progress || 0) + '%</span>';
+    html += '</button>';
+  });
+  box.innerHTML = html || '<div class="qp-empty">沒有可選的任務</div>';
+}
+function renderQuickPhotoSheet() {
+  var thumbs = document.getElementById('qp-thumbs');
+  if (thumbs) {
+    thumbs.innerHTML = quickPhotoBatch.map(function(item) {
+      return '<div class="qp-thumb"><img src="' + escAttr(item.previewUrl) + '" alt="">'
+        + '<button type="button" onclick="removeQuickPhotoItem(\'' + item.id + '\')">×</button></div>';
+    }).join('');
+  }
+  renderQuickPhotoCandidates();
+}
+function uploadPhotoFile(file) {
+  var photoName = nextPhotoFileName();
+  return prepareUploadFile(file).catch(function() {
+    if (file.size <= UPLOAD_SAFE_MAX) return file;
+    throw new Error('照片太大，請再拍一張');
+  }).then(function(prepared) {
+    var named = new File([prepared], photoName, { type: prepared.type || file.type || 'image/jpeg', lastModified: Date.now() });
+    return postAttachmentUpload(named, 'tasks').then(function(res) {
+      return {
+        file_token: res.file_token,
+        name: res.name || photoName,
+        size: res.size || 0,
+        existing: true
+      };
+    });
+  });
+}
+function taskAlreadyInJournal(rec, taskId) {
+  if (!rec) return false;
+  return ['進行中任務', '已完成今日任務', '卡關任務', '明日預計任務'].some(function(key) {
+    return getLinkIds(rec.fields[key]).indexOf(taskId) >= 0;
+  });
+}
+function ensureTaskInTodayJournal(taskId) {
+  var author = getMyPersonName();
+  if (!author || !taskId) return Promise.resolve();
+  var day = new Date();
+  day.setHours(0, 0, 0, 0);
+  var dayStart = day.getTime();
+  var recs = findDailyJournalRecords(dayStart, author).slice().sort(function(a, b) {
+    return (journalTs(b) || 0) - (journalTs(a) || 0);
+  });
+  var rec = recs[0] || null;
+  if (taskAlreadyInJournal(rec, taskId)) return Promise.resolve();
+  var cats = mergeTaskIntoJournalCategories(rec, taskId, 'doing');
+  var design = parseDesignCategories(rec);
+  var fields = {
+    '日期': dayStart,
+    '進行中任務': cats.doing,
+    '已完成今日任務': cats.done,
+    '卡關任務': cats.block,
+    '明日預計任務': cats.tomorrow,
+    '卡關原因': encodeBlockReasons(parseBlockReasons(rec).byId)
+  };
+  var visibleNotes = '';
+  if (rec) visibleNotes = fieldPlainText(journalField(rec, ['任務補充說明']) || '');
+  applyJournalDesignData(fields, design.freeNote || journalFreeNote(rec), {
+    doing: design.doing || [],
+    done: design.done || [],
+    block: design.block || [],
+    tomorrow: design.tomorrow || [],
+    blockReasons: design.blockReasons || {}
+  }, { taskNotes: design.taskNotes || {}, designNotes: design.designNotes || {} }, visibleNotes);
+  var ctx = getTaskContext(taskId);
+  var projIds = rec ? getJournalProjIds(rec).slice() : [];
+  var projId = ctx && ctx.projName ? findProjectIdByName(ctx.projName) : '';
+  if (projId && projIds.indexOf(projId) < 0) projIds.push(projId);
+  if (projIds.length) setJournalProjIds(fields, projIds);
+  var reporter = larkPerson(author);
+  if (reporter) fields['回報人'] = reporter;
+  else fields['回報人'] = author;
+  var req = rec ? apiPut('journal', rec.record_id, fields) : apiPost('journal', fields);
+  return req.then(function() { return syncTables(['journal']); });
+}
+function commitQuickPhotos(taskId, fileList) {
+  if (quickPhotoBusy) return;
+  var fromBatch = !fileList;
+  var items = fromBatch ? quickPhotoBatch.slice() : Array.prototype.map.call(fileList, function(file, i) {
+    var previewUrl = '';
+    try { previewUrl = URL.createObjectURL(file); } catch (e) {}
+    return { id: 'one-' + i, file: file, previewUrl: previewUrl };
+  });
+  if (!taskId || !items.length) return;
+  var ctx = getTaskContext(taskId);
+  if (!ctx) { alert('找不到此任務'); return; }
+  if (!requireEditableTask(ctx.rec)) return;
+  quickPhotoBusy = true;
+  if (!Array.isArray(taskPendingAttachments[taskId])) {
+    taskPendingAttachments[taskId] = normalizeTaskAttachments(ctx.f['附件']);
+  }
+  items.forEach(function(item) {
+    item.placeholder = { file_token: '', name: '照片上傳中…', previewUrl: item.previewUrl, uploading: true };
+    taskPendingAttachments[taskId].push(item.placeholder);
+  });
+  if (currentTaskId === taskId) renderTaskAttachList();
+  var ok = [];
+  var failed = [];
+  var chain = Promise.resolve();
+  items.forEach(function(item) {
+    chain = chain.then(function() {
+      return uploadPhotoFile(item.file).then(function(photo) {
+        photo.previewUrl = item.previewUrl || '';
+        ok.push(photo);
+        var list = taskPendingAttachments[taskId] || [];
+        var idx = list.indexOf(item.placeholder);
+        if (idx >= 0) list.splice(idx, 1);
+      }).catch(function() {
+        failed.push(item);
+        var list = taskPendingAttachments[taskId] || [];
+        var idx = list.indexOf(item.placeholder);
+        if (idx >= 0) list.splice(idx, 1);
+      });
+    });
+  });
+  chain.then(function() {
+    if (!ok.length) {
+      quickPhotoBusy = false;
+      if (currentTaskId === taskId) renderTaskAttachList();
+      alert('照片上傳失敗，請再試一次');
+      return;
+    }
+    return mergeTaskAttachmentsAndSave(taskId, ok, []).then(function() {
+      ok.forEach(function(photo) {
+        var hit = (taskPendingAttachments[taskId] || []).find(function(a) { return a.file_token === photo.file_token; });
+        if (hit && photo.previewUrl) hit.previewUrl = photo.previewUrl;
+      });
+      if (currentTaskId === taskId) renderTaskAttachList();
+      try { localStorage.setItem(LAST_PHOTO_TASK_KEY, taskId); } catch (e) {}
+      if (fromBatch) quickPhotoBatch = failed.slice();
+      var name = ctx.f['任務名稱'] || '任務';
+      var msg = '已加入 ' + ok.length + ' 張照片到「' + name + '」';
+      if (failed.length) msg += '，' + failed.length + ' 張沒傳上';
+      undoStack.push({ type: 'photo-batch', taskId: taskId, tokens: ok.map(function(a) { return a.file_token; }) });
+      showUndoToast(msg, true);
+      closeQuickPhotoSheet();
+      quickPhotoBusy = false;
+      syncQuickPhotoFab();
+      if (failed.length && fromBatch) openQuickPhotoSheet();
+      return ensureTaskInTodayJournal(taskId);
+    });
+  }).catch(function(err) {
+    quickPhotoBusy = false;
     alert('照片上傳失敗：' + (err.message || '請稍後再試'));
   });
 }
