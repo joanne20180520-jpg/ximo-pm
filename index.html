@@ -2401,7 +2401,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
 <label class="fab-camera" id="fab-camera" hidden>拍照
   <input id="fab-cam-file" type="file" accept="image/*" capture="environment" onchange="onQuickPhotoPicked(this)">
 </label>
-<button type="button" class="fab-camera-badge" id="fab-camera-badge" hidden onclick="openQuickPhotoSheet()"></button>
+<button type="button" class="fab-camera-badge" id="fab-camera-badge" hidden onclick="openQuickPhotoInbox()"></button>
 <div class="qp-sheet" id="qp-sheet" hidden>
   <div class="qp-mask" onclick="closeQuickPhotoSheet()"></div>
   <div class="qp-panel">
@@ -4953,19 +4953,7 @@ function submitPaymentFromPreview() {
 }
 
 // ── 甘特圖 ──
-var PDATA={
-  c1:{color:'#2d6a4f',rows:[
-    {n:'山茶評鑒',m:'6/10–6/13 · 3Ds',w:'30/15',bars:[{s:'2026-06-10',e:'2026-06-13',l:'拜訪OO茶主',o:1},{s:'2026-06-25',e:'2026-07-02',l:'拜訪OO茶主',o:.45}]},
-    {n:'成果展',m:'6/14–6/20 · 5Ds',w:'40/25',bars:[{s:'2026-06-14',e:'2026-06-20',l:'拜訪OO茶主',o:1}]},
-    {n:'南投茶園',m:'6/12–6/18 · 5Ds',w:'20/15',bars:[{s:'2026-06-12',e:'2026-06-18',l:'拜訪OO茶主',o:1},{s:'2026-06-28',e:'2026-07-05',l:'拜訪OO茶主',o:.45}]},
-    {n:'農場主拜訪',m:'6/20–6/26 · 5Ds',w:'10/5',bars:[{s:'2026-07-08',e:'2026-07-15',l:'拜訪OO茶主',o:.45}]}
-  ]},
-  c2:{color:'#1a4a7a',rows:[
-    {n:'台中評鑒',m:'6/10–6/13',w:'30/20',bars:[{s:'2026-06-10',e:'2026-06-13',l:'拜訪OO茶主',o:1},{s:'2026-06-25',e:'2026-07-02',l:'拜訪OO茶主',o:.45}]},
-    {n:'成果發表',m:'6/14–6/18',w:'40/30',bars:[{s:'2026-06-14',e:'2026-06-18',l:'拜訪OO茶主',o:1}]},
-    {n:'茶農訪視',m:'6/19–6/23',w:'30/15',bars:[{s:'2026-06-19',e:'2026-06-23',l:'拜訪OO茶主',o:1},{s:'2026-07-08',e:'2026-07-15',l:'拜訪OO茶主',o:.45}]}
-  ]}
-};
+var PDATA = {};
 var vMode='month', vOff=0, CW=28;
 var TODAY=new Date(); TODAY.setHours(0,0,0,0);
 
@@ -12897,10 +12885,84 @@ function syncQuickPhotoFab() {
   var onAi = ai && ai.classList.contains('active');
   var show = isMobileLayout() && isPMRole() && !onAi;
   fab.hidden = !show;
-  if (badge) {
-    badge.hidden = !show || !quickPhotoBatch.length;
-    badge.textContent = quickPhotoBatch.length ? (quickPhotoBatch.length + ' 張待歸類') : '';
-  }
+  if (!badge) return;
+  countMyPhotoInbox().then(function(rows) {
+    var n = quickPhotoBatch.length + rows.length;
+    badge.hidden = !show || !n;
+    badge.textContent = n ? (n + ' 張待歸類') : '';
+  });
+}
+function photoInboxDb() {
+  return new Promise(function(resolve, reject) {
+    var req = indexedDB.open('ximo-photo-inbox', 1);
+    req.onupgradeneeded = function() {
+      if (!req.result.objectStoreNames.contains('photos')) req.result.createObjectStore('photos', { keyPath: 'id' });
+    };
+    req.onsuccess = function() { resolve(req.result); };
+    req.onerror = function() { reject(req.error); };
+  });
+}
+function photoInboxOwner() {
+  var u = getCurrentLoginUser();
+  return u ? (u.openId || u.open_id || u.userId || u.name || '') : '';
+}
+function countMyPhotoInbox() {
+  var owner = photoInboxOwner();
+  if (!owner || !window.indexedDB) return Promise.resolve([]);
+  return photoInboxDb().then(function(db) {
+    return new Promise(function(resolve) {
+      var req = db.transaction('photos', 'readonly').objectStore('photos').getAll();
+      req.onsuccess = function() {
+        resolve((req.result || []).filter(function(row) { return row && row.openId === owner; }));
+      };
+      req.onerror = function() { resolve([]); };
+    });
+  }).catch(function() { return []; });
+}
+function savePhotosToInbox(items) {
+  var owner = photoInboxOwner();
+  var fresh = (items || []).filter(function(item) { return item && item.file && !item.inboxId; });
+  if (!owner || !fresh.length || !window.indexedDB) return Promise.resolve();
+  return photoInboxDb().then(function(db) {
+    return new Promise(function(resolve, reject) {
+      var tx = db.transaction('photos', 'readwrite');
+      var store = tx.objectStore('photos');
+      fresh.forEach(function(item) {
+        var id = 'in-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+        item.inboxId = id;
+        store.put({ id: id, openId: owner, blob: item.file, name: item.file.name || '照片.jpg', created: Date.now() });
+      });
+      tx.oncomplete = function() { resolve(); };
+      tx.onerror = function() { reject(tx.error); };
+    });
+  });
+}
+function deleteInboxPhotos(ids) {
+  if (!ids || !ids.length || !window.indexedDB) return Promise.resolve();
+  return photoInboxDb().then(function(db) {
+    return new Promise(function(resolve) {
+      var tx = db.transaction('photos', 'readwrite');
+      var store = tx.objectStore('photos');
+      ids.forEach(function(id) { if (id) store.delete(id); });
+      tx.oncomplete = function() { resolve(); };
+      tx.onerror = function() { resolve(); };
+    });
+  }).catch(function() {});
+}
+function openQuickPhotoInbox() {
+  if (quickPhotoBatch.length) { openQuickPhotoSheet(); return; }
+  countMyPhotoInbox().then(function(rows) {
+    rows.forEach(function(row) {
+      var file = row.blob;
+      if (file && !(file instanceof File)) {
+        try { file = new File([row.blob], row.name || '照片.jpg', { type: row.blob.type || 'image/jpeg' }); } catch (e) { file = row.blob; }
+      }
+      var previewUrl = '';
+      try { previewUrl = URL.createObjectURL(file); } catch (e2) {}
+      quickPhotoBatch.push({ id: row.id, inboxId: row.id, file: file, previewUrl: previewUrl });
+    });
+    if (quickPhotoBatch.length) openQuickPhotoSheet();
+  });
 }
 function onQuickPhotoPicked(input) {
   var file = input && input.files && input.files[0];
@@ -12928,7 +12990,10 @@ function closeQuickPhotoSheet() {
   syncQuickPhotoFab();
 }
 function deferQuickPhotos() {
-  closeQuickPhotoSheet();
+  savePhotosToInbox(quickPhotoBatch).then(function() {
+    quickPhotoBatch = [];
+    closeQuickPhotoSheet();
+  });
 }
 function removeQuickPhotoItem(id) {
   quickPhotoBatch = quickPhotoBatch.filter(function(item) {
@@ -13158,7 +13223,12 @@ function commitQuickPhotos(taskId, fileList) {
     if (!ok.length) {
       quickPhotoBusy = false;
       if (currentTaskId === taskId) renderTaskAttachList();
-      alert('照片上傳失敗，請再試一次');
+      savePhotosToInbox(fromBatch ? items : items).then(function() {
+        if (fromBatch) quickPhotoBatch = [];
+        closeQuickPhotoSheet();
+        syncQuickPhotoFab();
+      });
+      alert('照片上傳失敗，已放進待歸類');
       return;
     }
     return mergeTaskAttachmentsAndSave(taskId, ok, []).then(function() {
@@ -13168,16 +13238,19 @@ function commitQuickPhotos(taskId, fileList) {
       });
       if (currentTaskId === taskId) renderTaskAttachList();
       try { localStorage.setItem(LAST_PHOTO_TASK_KEY, taskId); } catch (e) {}
-      if (fromBatch) quickPhotoBatch = failed.slice();
+      if (fromBatch) quickPhotoBatch = [];
       var name = ctx.f['任務名稱'] || '任務';
       var msg = '已加入 ' + ok.length + ' 張照片到「' + name + '」';
-      if (failed.length) msg += '，' + failed.length + ' 張沒傳上';
+      if (failed.length) msg += '，' + failed.length + ' 張已放進待歸類';
       undoStack.push({ type: 'photo-batch', taskId: taskId, tokens: ok.map(function(a) { return a.file_token; }) });
       showUndoToast(msg, true);
       closeQuickPhotoSheet();
       quickPhotoBusy = false;
-      syncQuickPhotoFab();
-      if (failed.length && fromBatch) openQuickPhotoSheet();
+      var doneIds = items.filter(function(item) { return item.inboxId && failed.indexOf(item) < 0; }).map(function(item) { return item.inboxId; });
+      deleteInboxPhotos(doneIds);
+      if (failed.length) {
+        savePhotosToInbox(failed).then(function() { syncQuickPhotoFab(); });
+      } else syncQuickPhotoFab();
       return ensureTaskInTodayJournal(taskId);
     });
   }).catch(function(err) {
