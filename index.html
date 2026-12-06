@@ -193,8 +193,6 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .tgl.open .tgl-arrow{transform:rotate(90deg)}
 .tgl-body{display:none;padding:0 0 4px 14px;margin-bottom:2px}
 .tgl.open+.tgl-body{display:block}
-.bh-titles{min-width:0;flex:1}
-.tl-hint{font-size:11px;line-height:1.35;color:var(--t3);font-weight:500;letter-spacing:0;text-transform:none;margin-top:1px}
 .ti-meta{font-size:11px;color:var(--t2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tgl-sec{font-size:12px}
 .tgl-overdue{color:#c0392b}
@@ -1755,7 +1753,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
   </div>
   <div class="lp-card lp-task-card">
     <div class="bs">
-      <div class="bh"><div class="bh-titles"><span class="sl">任務清單</span><div class="tl-hint">只顯示你負責的任務，依到期日排列。點進去可看詳情。</div></div><button class="badd" onclick="openPopup('pp-task')">＋ 新增</button></div>
+      <div class="bh"><span class="sl">任務清單</span><button class="badd" onclick="openPopup('pp-task')">＋ 新增</button></div>
       <div class="ft" id="task-filters"></div>
       <select id="task-status-select" class="task-status-select" onchange="setTaskStatusFilter(this.value, null)">
         <option value="">全部狀態</option>
