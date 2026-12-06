@@ -685,8 +685,9 @@ body.role-admin #pl-projects .si{cursor:pointer}
 
 /* Gantt */
 .gc{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);margin-bottom:14px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.04)}
+.gc.gc-collapsed .gantt-date-head,.gc.gc-collapsed .gb,.gc.gc-collapsed .gsb{display:none}
 .gantt-sticky-block{position:sticky;top:0;z-index:12;background:var(--surface);box-shadow:0 1px 0 var(--border)}
-.gtb{padding:8px 14px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);background:var(--surface)}
+.gtb{padding:8px 14px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);background:var(--surface);cursor:pointer}
 .gtb h3{font-size:15px;font-weight:600;flex:0 1 auto}
 .g-contract{font-size:13px;color:var(--t3);font-weight:500;white-space:nowrap}
 .gtb-actions{margin-left:auto;display:flex;align-items:center;gap:6px;flex-shrink:0}
@@ -698,14 +699,14 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .gf{width:210px;flex-shrink:0;border-right:2px solid var(--border);background:var(--surface)}
 .gfh{height:56px;background:var(--sf2);border-bottom:none;display:flex;align-items:flex-end;padding:0 10px 6px}
 .gfh span{font-size:12px;font-weight:600;color:var(--t3)}
-.grl{height:44px;padding:5px 10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;justify-content:flex-start}
+.grl{padding:0 8px;border-bottom:1px solid var(--border);display:flex;align-items:center}
 .grl:last-child{border-bottom:none}
 .grl.grl-done{cursor:pointer;user-select:none}
 .grl.grl-done:hover{background:#f3f1ed}
-.grl.grl-done-collapsed{opacity:.78}
-.grn{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:5px;min-width:0}
-.grn-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.grm{font-size:12px;color:var(--t3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grn{font-size:13px;font-weight:600;white-space:nowrap;display:flex;align-items:center;gap:6px;min-width:0;width:100%}
+.grn-text{min-width:0;overflow:hidden;text-overflow:ellipsis;flex:1}
+.grm{font-size:10px;color:var(--t3);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;max-width:64px;font-weight:600}
+.gwi-none,.gwi-more{flex-shrink:0;font-size:10px;font-weight:600;color:var(--t3);white-space:nowrap}
 .gwi-arr{flex-shrink:0;font-size:9px;color:var(--t3);transition:transform .15s;width:10px}
 .gwi-arr.open{transform:rotate(90deg)}
 .gwi-done-tag{flex-shrink:0;font-size:10px;font-weight:700;color:#1a7a45;background:#e8f6ee;border:1px solid #cfe8d8;border-radius:999px;padding:1px 6px;letter-spacing:.02em}
@@ -718,28 +719,22 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .gdr{display:flex;height:28px;border-bottom:none;background:var(--sf2);position:relative}
 .gdc{display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--t3);border-right:1px solid rgba(226,221,216,0.4);flex-shrink:0}
 .gdc.tdc{background:rgba(45,106,79,.08);color:var(--report);font-weight:700}
-.gtr{height:44px;border-bottom:1px solid var(--border);position:relative}
+.gtr{height:32px;border-bottom:1px solid var(--border);position:relative}
 .gtr:last-child{border-bottom:none}
-.gtr.gtr-done-collapsed{display:flex;align-items:center;padding:0 10px;cursor:pointer;background:repeating-linear-gradient(-12deg,#faf9f7 0 8px,#f3f1ed 8px 16px)}
-.gtr.gtr-done-collapsed:hover{background:#eef6f1}
-.gtr-done-pill{font-size:11px;font-weight:700;color:#1a7a45;background:#e8f6ee;border:1px solid #cfe8d8;border-radius:999px;padding:3px 10px;pointer-events:none}
-.gbar{position:absolute;height:28px;top:50%;transform:translateY(-50%);border-radius:6px;display:flex;align-items:center;padding:0 8px;font-size:13px;color:rgba(255,255,255,.98);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;cursor:pointer;min-width:4px;box-shadow:0 1px 3px rgba(0,0,0,.1);pointer-events:auto;z-index:1}
-.gbar.gbar-mine{z-index:3;border:2.5px solid #111!important;box-sizing:border-box;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.28)}
-.gbar.gbar-mine.overdue{background:var(--danger)!important;border-color:#111!important}
-.gbar.gbar-dim{z-index:2}
-.gbar.gbar-dim:not(.gbar-mine){color:#57534e!important}
-.gbar.gbar-done{background:#b8b8b8!important;color:#888!important;opacity:.72;border:none!important;box-shadow:none!important;text-decoration:line-through;font-weight:400!important;filter:grayscale(1)}
-.gbar.gbar-done.gbar-mine{background:#a8a8a8!important;color:#777!important;border:1.5px solid #bbb!important;opacity:.75}
-.gbar.gbar-done:hover{filter:grayscale(1);opacity:.82}
-.gbar-done-icon{flex-shrink:0;margin-right:4px;font-size:12px;font-weight:700;text-decoration:none;color:#666}
-.gbar:hover:not(.gbar-done){z-index:4;filter:brightness(1.08)}
-.gbar.gbar-done:hover{z-index:2}
+.gtr.gtr-sum{cursor:pointer;background:#f7f6f3}
+.gtr.gtr-sum:hover{background:#f1efe9}
+.gbar{position:absolute;height:18px;border-radius:4px;display:flex;align-items:center;padding:0 6px;font-size:11px;color:#3d4650;background:#d5dde6;white-space:nowrap;overflow:hidden;font-weight:600;cursor:pointer;min-width:4px;pointer-events:auto;z-index:2}
+.gbar.overdue{background:#d4534c;color:#fff}
+.gbar.gbar-done{background:#eceae6;color:#9a958d;font-weight:500}
+.gbar.gbar-fade-left{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 100%);mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 100%)}
+.gbar.gbar-fade-right{-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 14px),transparent 100%);mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 14px),transparent 100%)}
+.gbar.gbar-fade-left.gbar-fade-right{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%)}
+.gbar:hover{filter:brightness(.97);z-index:3}
 .gantt-tip{display:none;position:fixed;z-index:9000;max-width:min(320px,70vw);padding:8px 10px;border-radius:8px;background:#1a1916;color:#fff;font-size:14px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.28);pointer-events:none;white-space:pre-wrap;word-break:break-word}
 .gantt-tip-name{font-weight:700;margin:0}
 .gantt-tip-meta{margin-top:4px;font-weight:600;color:#ffe566;font-size:12px;line-height:1.4}
 .gantt-tip-desc{margin-top:4px;font-weight:400;color:rgba(255,255,255,.88);font-size:13px;line-height:1.4}
-.tline{position:absolute;top:0;bottom:0;width:2px;background:var(--report);z-index:5;pointer-events:none}
-.tlineh{position:absolute;top:0;width:2px;height:56px;background:var(--report);z-index:5;pointer-events:none}
+.tline{position:absolute;top:0;bottom:0;width:1px;background:rgba(90,122,106,.28);z-index:0;pointer-events:none}
 .gb.week-fit .gsw,.gantt-date-head.week-fit .gsw-head{overflow-x:hidden}
 .gsb{padding:5px 14px 8px;display:flex;align-items:center;gap:7px;border-top:1px solid var(--border)}
 .gb.week-fit .gsb{display:none}
@@ -5019,21 +5014,34 @@ function syncGanttHeadScroll(key) {
   if (sw2 && sh) sh.scrollLeft = sw2.scrollLeft;
 }
 
-/** 已完成工項：預設收合；展開狀態以 wiId 記在 session */
-var ganttExpandedWi = {};
+/** 已完成工項：整組收成一行；展開狀態以標案 key 記在這次開啟 */
+var ganttDoneGroupOpen = {};
+var ganttProjOpen = {};
+var ganttUserToggledProj = false;
 
-function isGanttWiExpanded(row) {
-  if (!row || !row.done) return true;
-  return !!ganttExpandedWi[row.wiId];
+function isGanttProjOpen(cardId, isFirst) {
+  if (Object.prototype.hasOwnProperty.call(ganttProjOpen, cardId)) return !!ganttProjOpen[cardId];
+  return !ganttUserToggledProj && !!isFirst;
 }
 
-function toggleGanttWiRow(key, wiId, ev) {
+function toggleGanttProj(cardId, ev) {
+  if (ev) ev.stopPropagation();
+  if (!ganttUserToggledProj) {
+    ganttUserToggledProj = true;
+    var first = document.querySelector('#gantt-area .gc');
+    var firstId = first && first.getAttribute('data-gantt');
+    if (firstId && !Object.prototype.hasOwnProperty.call(ganttProjOpen, firstId)) ganttProjOpen[firstId] = true;
+  }
+  ganttProjOpen[cardId] = !isGanttProjOpen(cardId, false);
+  renderGanttFromData();
+}
+
+function toggleGanttDoneGroup(key, ev) {
   if (ev) {
     ev.preventDefault();
     ev.stopPropagation();
   }
-  if (!wiId) return;
-  ganttExpandedWi[wiId] = !ganttExpandedWi[wiId];
+  ganttDoneGroupOpen[key] = !ganttDoneGroupOpen[key];
   var proj = PDATA[key];
   if (!proj) return;
   var swPrev = document.getElementById('gsw-' + key);
@@ -5101,37 +5109,15 @@ function paintGantt(key,proj,vs,ve,total,cw){
   var tw=total*cw;
   var toff=dif(vs,TODAY),tx=toff*cw;
 
-  function hexToRgba(hex, alpha) {
-    var h = String(hex || '').replace('#', '');
-    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-    if (h.length !== 6) return 'rgba(120,120,120,' + alpha + ')';
-    var r = parseInt(h.slice(0, 2), 16);
-    var g = parseInt(h.slice(2, 4), 16);
-    var b = parseInt(h.slice(4, 6), 16);
-    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+  function ganttBarClass(bar) {
+    var cls = '';
+    if (bar.done) cls += ' gbar-done';
+    else if (bar.overdue) cls += ' overdue';
+    return cls;
   }
-  function hexDarken(hex, factor) {
-    var h = String(hex || '').replace('#', '');
-    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-    if (h.length !== 6) return '#333';
-    var r = Math.max(0, Math.round(parseInt(h.slice(0, 2), 16) * factor));
-    var g = Math.max(0, Math.round(parseInt(h.slice(2, 4), 16) * factor));
-    var b = Math.max(0, Math.round(parseInt(h.slice(4, 6), 16) * factor));
-    return '#' + [r, g, b].map(function(n) { return n.toString(16).padStart(2, '0'); }).join('');
-  }
-  function ganttBarPaintStyle(bar, projColor) {
-    if (bar.done) return { bgStyle: '', extraClass: ' gbar-done' };
-    var mine = isRecordMine(bar.taskFields || {}, bar.design ? 'design' : 'task');
-    if (mine) {
-      if (bar.overdue) return { bgStyle: '', extraClass: ' gbar-mine' };
-      var base = bar.design ? DESIGN_GANTT_COLOR : (bar.c || projColor);
-      return { bgStyle: 'background:' + hexDarken(base, 0.62) + ';', extraClass: ' gbar-mine' };
-    }
-    if (bar.overdue) {
-      return { bgStyle: 'background:' + hexToRgba(GANTT_OVERDUE_COLOR, GANTT_DIM_ALPHA) + ';', extraClass: ' gbar-dim' };
-    }
-    var base2 = bar.design ? DESIGN_GANTT_COLOR : (bar.c || projColor);
-    return { bgStyle: 'background:' + hexToRgba(base2, GANTT_DIM_ALPHA) + ';', extraClass: ' gbar-dim' };
+  function ganttLabelFits(label, widthPx) {
+    if (!label || widthPx < 36) return false;
+    return widthPx >= (10 + Array.from(String(label)).length * 11);
   }
 
   // months
@@ -5155,11 +5141,11 @@ function paintGantt(key,proj,vs,ve,total,cw){
   }
 
   var tlHTML=toff>=0&&toff<=total?'<div class="tline" style="left:'+tx+'px"></div>':'';
-  var tlHdr=toff>=0&&toff<=total?'<div class="tlineh" style="left:'+tx+'px"></div>':'';
 
-  var GANTT_BAR_H = 28;
-  var GANTT_BAR_STEP = 30;
+  var GANTT_BAR_H = 18;
+  var GANTT_BAR_STEP = 22;
   var GANTT_BAR_CAP = 6;
+  var GANTT_ROW_MIN = 32;
   function barsInView(row) {
     return (row.bars || []).filter(function(bar) {
       var bs = new Date(bar.s);
@@ -5167,92 +5153,80 @@ function paintGantt(key,proj,vs,ve,total,cw){
       return be >= vs && bs <= ve;
     });
   }
-  function rowHeightFor(row, visibleCount) {
-    if (!isGanttWiExpanded(row)) return 36;
-    if (!visibleCount) return 36;
+  function rowHeightFor(visibleCount) {
     var shown = Math.min(visibleCount, GANTT_BAR_CAP);
-    return Math.max(36, shown * GANTT_BAR_STEP + 14);
+    if (shown <= 1) return GANTT_ROW_MIN;
+    return 8 + shown * GANTT_BAR_STEP;
   }
-
-  // fixed left labels (body only; header lives in sticky date head)
-  var fixBody='';
-  proj.rows.forEach(function(row){
-    var expanded = isGanttWiExpanded(row);
+  function shortRowMeta(row) {
+    var m = String(row.m || '');
+    var pct = m.match(/(\d+%)/);
+    return pct ? pct[1] : '';
+  }
+  function paintWorkRow(row) {
     var visibleBars = barsInView(row);
-    var rowH = rowHeightFor(row, visibleBars.length);
-    var doneCls = row.done ? (' grl-done' + (expanded ? '' : ' grl-done-collapsed')) : '';
-    var toggleAttr = row.done && row.wiId
-      ? (' onclick="toggleGanttWiRow(\'' + key + '\',\'' + row.wiId + '\',event)"')
-      : '';
-    var nameHtml = '';
-    if (row.done) {
-      nameHtml += '<span class="gwi-arr' + (expanded ? ' open' : '') + '">▶</span>';
-    }
-    nameHtml += '<span class="grn-text">' + escHtml(row.n) + '</span>';
-    if (row.done) nameHtml += '<span class="gwi-done-tag">已完成</span>';
-    if (expanded && visibleBars.length > GANTT_BAR_CAP) {
-      nameHtml += '<span class="gwi-done-tag">還有 ' + (visibleBars.length - GANTT_BAR_CAP) + ' 筆</span>';
-    }
-    fixBody+='<div class="grl'+doneCls+'" style="height:'+rowH+'px"'+toggleAttr+'>'
-      +'<div class="grn">'+nameHtml+'</div>'
-      +'<div class="grm" title="日期 · 進度／權重（—＝尚未分配權重）">'+escHtml(row.m)+'</div></div>';
-  });
-
-  // sticky date header (months + days)
-  var headH='<div class="gmr" style="width:'+tw+'px;position:relative">'+mHTML+tlHdr+'</div>';
-  headH+='<div class="gdr" style="width:'+tw+'px;position:relative">'+dHTML+'</div>';
-
-  // timeline body rows
-  var tmH='';
-  proj.rows.forEach(function(row){
-    var expanded = isGanttWiExpanded(row);
-    var visibleBars = barsInView(row);
-    var rowH = rowHeightFor(row, visibleBars.length);
-    if (row.done && !expanded) {
-      tmH+='<div class="gtr gtr-done-collapsed" style="width:'+tw+'px;height:'+rowH+'px"'
-        +(row.wiId ? (' onclick="toggleGanttWiRow(\''+key+'\',\''+row.wiId+'\',event)"') : '')
-        +'><span class="gtr-done-pill">已完成 · 點擊展開</span></div>';
-      return;
-    }
-    var bH=tlHTML;
+    var shownCount = Math.min(visibleBars.length, GANTT_BAR_CAP);
+    var rowH = rowHeightFor(visibleBars.length);
+    var nameHtml = '<span class="grn-text" title="' + escAttr(row.n) + '">' + escHtml(row.n) + '</span>';
+    if (!visibleBars.length) nameHtml += '<span class="gwi-none">本期間無任務</span>';
+    else if (visibleBars.length > GANTT_BAR_CAP) nameHtml += '<span class="gwi-more">還有 ' + (visibleBars.length - GANTT_BAR_CAP) + '</span>';
+    var meta = shortRowMeta(row);
+    if (meta) nameHtml += '<span class="grm" title="' + escAttr(row.m || '') + '">' + escHtml(meta) + '</span>';
+    fixBody += '<div class="grl" style="height:' + rowH + 'px"><div class="grn">' + nameHtml + '</div></div>';
+    var bH = tlHTML;
     var rowBars = visibleBars.slice().sort(function(a, b) {
-      var ad = a.done ? 1 : 0;
-      var bd = b.done ? 1 : 0;
-      if (ad !== bd) return ad - bd;
-      var am = isRecordMine(a.taskFields || {}, a.design ? 'design' : 'task') ? 1 : 0;
-      var bm = isRecordMine(b.taskFields || {}, b.design ? 'design' : 'task') ? 1 : 0;
-      return am - bm;
+      if (!!a.done !== !!b.done) return a.done ? 1 : -1;
+      if (!!a.overdue !== !!b.overdue) return a.overdue ? -1 : 1;
+      return String(a.s || '').localeCompare(String(b.s || ''));
     });
-    rowBars.forEach(function(bar, bi){
+    rowBars.forEach(function(bar, bi) {
       if (bi >= GANTT_BAR_CAP) return;
-      var bs=new Date(bar.s),be=new Date(bar.e);
-      var bx=dif(vs,bs)*CW,bw=(dif(bs,be)+1)*CW-2;
-      if(bx+bw<0||bx>tw)return;
-      var ax=Math.max(0,bx),aw=Math.min(bw,tw-ax);
-      var top = 4 + bi * GANTT_BAR_STEP;
+      var bs = new Date(bar.s), be = new Date(bar.e);
+      var bx = dif(vs, bs) * CW, bw = (dif(bs, be) + 1) * CW - 2;
+      if (bx + bw < 0 || bx > tw) return;
+      var ax = Math.max(0, bx), aw = Math.max(4, Math.min(bw, tw - ax));
+      var top = shownCount <= 1 ? Math.round((rowH - GANTT_BAR_H) / 2) : (6 + bi * GANTT_BAR_STEP);
       var clickAttr = '';
       if (bar.id && bar.design) clickAttr = ' onclick="openDesignDetail(\'' + bar.id + '\')"';
       else if (bar.id) clickAttr = ' onclick="openTaskDetail(\'' + bar.id + '\')"';
-      var overdueClass = bar.overdue && !bar.done ? ' overdue' : '';
-      var paint = ganttBarPaintStyle(bar, proj.color);
-      var borderStyle = '';
       var barLabel = bar.design ? ('設計·' + bar.l) : bar.l;
-      var tipName = barLabel || '';
+      var fade = '';
+      if (aw >= 28 && bx < -1) fade += ' gbar-fade-left';
+      if (aw >= 28 && bx + bw > tw + 1) fade += ' gbar-fade-right';
+      var labelHtml = ganttLabelFits(barLabel, aw) ? escHtml(barLabel) : '';
       var tipDesc = (!bar.design && bar.desc) ? String(bar.desc) : '';
-      var tipStart = formatGanttBarDate(bar.s);
-      var tipEnd = formatGanttBarDate(bar.e);
-      var labelHtml = bar.done
-        ? ('<span class="gbar-done-icon">✓</span><span style="text-decoration:line-through">' + escHtml(barLabel) + '</span>')
-        : escHtml(barLabel);
-      bH+='<div class="gbar'+overdueClass+paint.extraClass+'" style="left:'+ax+'px;width:'+aw+'px;top:'+top+'px;transform:none;height:'+GANTT_BAR_H+'px;'+paint.bgStyle+borderStyle+'"'+clickAttr
-        +' data-tip-name="'+escAttr(tipName)+'"'
-        +(tipDesc ? (' data-tip-desc="'+escAttr(tipDesc)+'"') : '')
-        +(tipStart ? (' data-tip-start="'+escAttr(tipStart)+'"') : '')
-        +(tipEnd ? (' data-tip-end="'+escAttr(tipEnd)+'"') : '')
-        +'>'+labelHtml+'</div>';
+      bH += '<div class="gbar' + ganttBarClass(bar) + fade + '" style="left:' + ax + 'px;width:' + aw + 'px;top:' + top + 'px;height:' + GANTT_BAR_H + 'px"' + clickAttr
+        + ' data-tip-name="' + escAttr(barLabel || '') + '"'
+        + (tipDesc ? (' data-tip-desc="' + escAttr(tipDesc) + '"') : '')
+        + (bar.s ? (' data-tip-start="' + escAttr(formatGanttBarDate(bar.s)) + '"') : '')
+        + (bar.e ? (' data-tip-end="' + escAttr(formatGanttBarDate(bar.e)) + '"') : '')
+        + '>' + labelHtml + '</div>';
     });
-    tmH+='<div class="gtr" style="width:'+tw+'px;height:'+rowH+'px">'+bH+'</div>';
+    tmH += '<div class="gtr" style="width:' + tw + 'px;height:' + rowH + 'px">' + bH + '</div>';
+  }
+
+  var fixBody = '';
+  var tmH = '';
+  var openRows = [];
+  var doneRows = [];
+  (proj.rows || []).forEach(function(row) {
+    if (row.done) doneRows.push(row);
+    else openRows.push(row);
   });
+  openRows.forEach(paintWorkRow);
+  if (doneRows.length) {
+    var groupOpen = !!ganttDoneGroupOpen[key];
+    var sumH = GANTT_ROW_MIN;
+    var sumClick = ' onclick="toggleGanttDoneGroup(\'' + key + '\',event)"';
+    fixBody += '<div class="grl grl-done" style="height:' + sumH + 'px"' + sumClick + '>'
+      + '<div class="grn"><span class="gwi-arr' + (groupOpen ? ' open' : '') + '">▶</span>'
+      + '<span class="grn-text">已完成 ' + doneRows.length + ' 項</span></div></div>';
+    tmH += '<div class="gtr gtr-sum" style="width:' + tw + 'px;height:' + sumH + 'px"' + sumClick + '>' + tlHTML + '</div>';
+    if (groupOpen) doneRows.forEach(paintWorkRow);
+  }
+
+  var headH = '<div class="gmr" style="width:' + tw + 'px;position:relative">' + mHTML + '</div>';
+  headH += '<div class="gdr" style="width:' + tw + 'px;position:relative">' + dHTML + '</div>';
 
   var gb=document.getElementById('gb-'+key);
   var gdh=document.getElementById('gdh-'+key);
@@ -10021,8 +9995,37 @@ function filterTasks(el, proj) {
 }
 
 var DESIGN_GANTT_COLOR = '#d4a017';
-var GANTT_DIM_ALPHA = 0.42;
-var GANTT_OVERDUE_COLOR = '#b42318';
+
+function mergeGanttBars(bars) {
+  var map = {};
+  var order = [];
+  (bars || []).forEach(function(bar) {
+    var key = (bar.design ? 'd:' : 't:') + String(bar.l || '');
+    var hit = map[key];
+    if (!hit) {
+      map[key] = {
+        s: bar.s, e: bar.e, l: bar.l, desc: bar.desc || '',
+        id: bar.id, overdue: !!bar.overdue, done: !!bar.done,
+        design: !!bar.design, count: 1
+      };
+      order.push(key);
+      return;
+    }
+    hit.count++;
+    if (bar.s && (!hit.s || bar.s < hit.s)) hit.s = bar.s;
+    if (bar.e && (!hit.e || bar.e > hit.e)) hit.e = bar.e;
+    if (bar.overdue) hit.overdue = true;
+    if (!bar.done) hit.done = false;
+    if (bar.desc && String(hit.desc).indexOf(bar.desc) < 0) {
+      hit.desc = hit.desc ? (hit.desc + '\n' + bar.desc) : bar.desc;
+    }
+  });
+  return order.map(function(k) {
+    var g = map[k];
+    if (g.count > 1) g.l = String(g.l || '') + ' ×' + g.count;
+    return g;
+  });
+}
 
 function getDesignBarRange(f) {
   var draft = parseTs(f['初稿交付日']);
@@ -10162,7 +10165,7 @@ function renderGanttFromData() {
         });
       });
 
-      rows.push({ n: wiName, m: metaStr, bars: bars, done: wiDone, wiId: wiId, pct: wiPct });
+      rows.push({ n: wiName, m: metaStr, bars: mergeGanttBars(bars), done: wiDone, wiId: wiId, pct: wiPct });
     });
 
     if (!rows.length) return;
@@ -10173,12 +10176,14 @@ function renderGanttFromData() {
     else if (contractEnd) contractLabel = '– ' + fmtDate(f['合約結束日']);
 
     var cardId = 'proj-' + rec.record_id;
+    var projOpen = isGanttProjOpen(cardId, !ganttArea.children.length);
     var projStatus = normalizeProjectStatus(f['狀態']);
     var statusOpts = PROJECT_DISPLAY_STATUSES.map(function(s) {
       return '<option value="' + s + '"' + (s === projStatus ? ' selected' : '') + '>' + s + '</option>';
     }).join('');
     var card = document.createElement('div');
-    card.className = 'gc';
+    card.className = 'gc' + (projOpen ? '' : ' gc-collapsed');
+    card.setAttribute('data-gantt', cardId);
     var canProj = isAdminRole() || canEditProject(rec);
     var canStatus = canManageProject(rec);
     var pmActions = isPMRole()
@@ -10191,9 +10196,11 @@ function renderGanttFromData() {
           : '')
       : '<span class="gtb-status-readonly">'+escHtml(projStatus)+'</span>';
     card.innerHTML = '<div class="gantt-sticky-block">'
-      +'<div class="gtb"><div class="pdot" style="background:'+color+'"></div><h3>'+escHtml(name)+'</h3>'
+      +'<div class="gtb" onclick="toggleGanttProj(\''+cardId+'\',event)">'
+      +'<span class="gwi-arr'+(projOpen?' open':'')+'">▶</span>'
+      +'<div class="pdot" style="background:'+color+'"></div><h3 style="color:'+color+'">'+escHtml(name)+'</h3>'
       +(contractLabel?'<span class="g-contract">'+contractLabel+'</span>':'')
-      +'<div class="gtb-actions">'
+      +'<div class="gtb-actions" onclick="event.stopPropagation()">'
       +pmActions
       +'<span class="pb" style="background:rgba(0,0,0,0.07);color:'+color+'">'+progress+'%</span></div></div>'
       +'<div class="gantt-date-head" id="gdh-'+cardId+'"></div></div>'
@@ -10204,7 +10211,7 @@ function renderGanttFromData() {
     ganttArea.appendChild(card);
 
     PDATA[cardId] = { color: color, rows: rows };
-    buildG(cardId);
+    if (projOpen) buildG(cardId);
   });
 
   if (!ganttArea.children.length) {
