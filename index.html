@@ -12538,6 +12538,86 @@ function postAttachmentUpload(file, table) {
   });
 }
 
+var taskAttachDirty = {};
+var taskPhotoSeq = 0;
+
+function nextPhotoFileName() {
+  taskPhotoSeq += 1;
+  var stamp = new Date();
+  function p2(n) { return String(n).padStart(2, '0'); }
+  return '照片-' + stamp.getFullYear()
+    + p2(stamp.getMonth() + 1)
+    + p2(stamp.getDate()) + '-'
+    + p2(stamp.getHours())
+    + p2(stamp.getMinutes())
+    + p2(stamp.getSeconds()) + '-'
+    + taskPhotoSeq + '.jpg';
+}
+
+function fetchLatestTaskFields(taskId) {
+  var headers = {};
+  var tok = getUserAccessToken();
+  if (tok) headers['X-User-Access-Token'] = tok;
+  return fetch(apiUrl('?action=record&table=tasks&recordId=' + encodeURIComponent(taskId)), { headers: headers })
+    .then(function(r) { return r.json(); })
+    .then(function(res) {
+      if (!res || res.error || !res.record) throw new Error((res && res.error) || '讀取任務失敗');
+      var local = tasksData.find(function(t) { return t.record_id === taskId; });
+      if (local && res.record.fields) local.fields['附件'] = res.record.fields['附件'];
+      return res.record.fields || {};
+    });
+}
+
+function mergeTaskAttachmentsAndSave(taskId, newAttachments, removeTokens) {
+  var removeSet = {};
+  (removeTokens || []).forEach(function(tok) { if (tok) removeSet[tok] = 1; });
+  var adds = (newAttachments || []).filter(function(a) { return a && a.file_token; });
+  return fetchLatestTaskFields(taskId).catch(function() {
+    var local = tasksData.find(function(t) { return t.record_id === taskId; });
+    return (local && local.fields) || {};
+  }).then(function(fields) {
+    var seen = {};
+    var merged = [];
+    normalizeTaskAttachments(fields && fields['附件']).forEach(function(a) {
+      if (!a.file_token || removeSet[a.file_token] || seen[a.file_token]) return;
+      seen[a.file_token] = 1;
+      merged.push(a);
+    });
+    adds.forEach(function(a) {
+      if (!a.file_token || removeSet[a.file_token] || seen[a.file_token]) return;
+      seen[a.file_token] = 1;
+      merged.push({
+        file_token: a.file_token,
+        name: a.name || '附件',
+        size: a.size || 0,
+        existing: true,
+        previewUrl: a.previewUrl || ''
+      });
+    });
+    return apiPut('tasks', taskId, {
+      '附件': merged.map(function(a) { return { file_token: a.file_token }; })
+    }).then(function() {
+      var stored = merged.map(function(a) {
+        return { file_token: a.file_token, name: a.name || '附件', size: a.size || 0 };
+      });
+      var rec = tasksData.find(function(t) { return t.record_id === taskId; });
+      if (rec) rec.fields['附件'] = stored;
+      taskPendingAttachments[taskId] = merged.map(function(a) {
+        var hit = adds.find(function(x) { return x.file_token === a.file_token; });
+        return {
+          file_token: a.file_token,
+          name: (hit && hit.name) || a.name || '附件',
+          size: a.size || 0,
+          existing: true,
+          previewUrl: (hit && hit.previewUrl) || ''
+        };
+      });
+      taskAttachDirty[taskId] = false;
+      return taskPendingAttachments[taskId];
+    });
+  });
+}
+
 function onTaskDetailCameraChange(input) {
   var file = input && input.files && input.files[0];
   if (input) input.value = '';
@@ -12572,12 +12652,7 @@ function saveTaskPhoto(taskId, file, btn) {
   taskPendingAttachments[taskId].push(placeholder);
   if (currentTaskId === taskId) renderTaskAttachList();
   if (btn) btn.classList.add('is-busy');
-  var stamp = new Date();
-  var photoName = '照片-' + stamp.getFullYear()
-    + String(stamp.getMonth() + 1).padStart(2, '0')
-    + String(stamp.getDate()).padStart(2, '0') + '-'
-    + String(stamp.getHours()).padStart(2, '0')
-    + String(stamp.getMinutes()).padStart(2, '0') + '.jpg';
+  var photoName = nextPhotoFileName();
   prepareUploadFile(file).catch(function() {
     if (file.size <= UPLOAD_SAFE_MAX) return file;
     throw new Error('照片太大，請再拍一張');
@@ -12585,9 +12660,6 @@ function saveTaskPhoto(taskId, file, btn) {
     var named = new File([prepared], photoName, { type: prepared.type || file.type || 'image/jpeg', lastModified: Date.now() });
     return postAttachmentUpload(named, 'tasks');
   }).then(function(res) {
-    var kept = (taskPendingAttachments[taskId] || []).filter(function(a) {
-      return a && a.file_token && a !== placeholder;
-    });
     var photo = {
       file_token: res.file_token,
       name: res.name || photoName,
@@ -12595,18 +12667,15 @@ function saveTaskPhoto(taskId, file, btn) {
       existing: true,
       previewUrl: previewUrl
     };
-    var merged = kept.concat([photo]);
-    return apiPut('tasks', taskId, {
-      '附件': merged.map(function(a) { return { file_token: a.file_token }; })
-    }).then(function() {
-      ctx.f['附件'] = merged.map(function(a) {
-        return { file_token: a.file_token, name: a.name, size: a.size };
-      });
-      var rec = tasksData.find(function(t) { return t.record_id === taskId; });
-      if (rec) rec.fields['附件'] = ctx.f['附件'];
+    return mergeTaskAttachmentsAndSave(taskId, [photo], []).then(function() {
+      var list = taskPendingAttachments[taskId] || [];
+      var hit = null;
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].file_token === photo.file_token) { hit = list[i]; break; }
+      }
+      if (hit) hit.previewUrl = previewUrl;
       var idx = (taskPendingAttachments[taskId] || []).indexOf(placeholder);
-      if (idx >= 0) taskPendingAttachments[taskId][idx] = photo;
-      else taskPendingAttachments[taskId] = merged.slice();
+      if (idx >= 0) taskPendingAttachments[taskId].splice(idx, 1);
       if (currentTaskId === taskId) renderTaskAttachList();
       if (btn) {
         btn.classList.remove('is-busy');
@@ -12627,12 +12696,13 @@ function saveTaskPhoto(taskId, file, btn) {
 
 function uploadTaskAttachment(file) {
   if (!file || !currentTaskId) return;
+  var taskId = currentTaskId;
   prepareUploadFile(file).then(function(prepared) {
     return postAttachmentUpload(prepared, 'tasks');
   }).then(function(res) {
-    if (!taskPendingAttachments[currentTaskId]) taskPendingAttachments[currentTaskId] = [];
-    taskPendingAttachments[currentTaskId].push(res);
-    renderTaskAttachList();
+    return mergeTaskAttachmentsAndSave(taskId, [res], []);
+  }).then(function() {
+    if (currentTaskId === taskId) renderTaskAttachList();
   }).catch(function(err) {
     alert('附件上傳失敗：' + (err.message || '請稍後再試'));
   });
@@ -12640,6 +12710,7 @@ function uploadTaskAttachment(file) {
 function removeTaskAttachment(index) {
   if (!currentTaskId || !taskPendingAttachments[currentTaskId]) return;
   taskPendingAttachments[currentTaskId].splice(index, 1);
+  taskAttachDirty[currentTaskId] = true;
   renderTaskAttachList();
 }
 function downloadTaskAttachment(fileToken) {
@@ -12699,9 +12770,9 @@ function confirmTaskReport() {
   else taskFields['開始日期'] = null;
   if (tdDue && tdDue.value) taskFields['預計完成日'] = dateInputToTs(tdDue.value);
   else taskFields['預計完成日'] = null;
-  var pendingAttach = (taskPendingAttachments[currentTaskId] || []).filter(function(a) { return a && a.file_token; });
-  if (pendingAttach.length) {
-    taskFields['附件'] = pendingAttach.map(function(a) {
+  if (taskAttachDirty[currentTaskId]) {
+    var attachList = taskPendingAttachments[currentTaskId] || [];
+    taskFields['附件'] = attachList.filter(function(a) { return a && a.file_token; }).map(function(a) {
       return { file_token: a.file_token };
     });
   }
@@ -12722,6 +12793,7 @@ function confirmTaskReport() {
   undoStack.push({ type: 'update', table: 'tasks', recordId: currentTaskId, data: oldFields });
 
   apiPut('tasks', currentTaskId, taskFields).then(function() {
+    taskAttachDirty[currentTaskId] = false;
     cl('pp-td');
     return syncTables(['tasks']).then(function() {
       return syncTaskFieldsIntoMilestones(currentTaskId, {

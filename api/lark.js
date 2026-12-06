@@ -10949,6 +10949,17 @@ export default async function handler(req, res) {
       return res.status(200).json(uploaded);
     }
 
+    if (action === 'record' && req.method === 'GET') {
+      const gate = await requireSignedInMember(req);
+      if (!gate.ok) return res.status(gate.status).json({ error: gate.error });
+      const tableKey = String(table || '').trim();
+      const rid = String(recordId || '').trim();
+      if (!tableIdFor(tableKey) || !rid) return res.status(400).json({ error: 'Invalid params' });
+      const token = await getToken();
+      const rec = await getRecordById(token, tableIdFor(tableKey), rid, appTokenForTable(tableKey));
+      return res.status(200).json({ ok: true, record: rec });
+    }
+
     if ((action === 'download-attachment' || action === 'download-attachment-file') && req.method === 'GET') {
       const fileToken = String(req.query.fileToken || '').trim();
       if (!fileToken) return res.status(400).json({ error: 'missing fileToken' });
