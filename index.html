@@ -462,7 +462,8 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .attach-thumb-wrap{position:relative;flex:0 0 auto;width:72px;height:72px}
 .attach-thumb-wrap .attach-thumb,.attach-thumb-wrap .j-photo-thumb{width:72px;height:72px}
 .attach-thumb-wrap .attach-item-remove{position:absolute;top:-6px;right:-6px;z-index:2;width:22px;height:22px;border-radius:50%;background:#111;color:#fff;font-size:14px;line-height:22px;text-align:center}
-.qp-again{display:inline-flex;position:relative;margin:4px 0 10px;padding:6px 12px;border:1px dashed var(--border);border-radius:8px;font-size:14px}
+.qp-add-row{display:flex;gap:8px;margin:4px 0 10px}
+.qp-again{display:flex;position:relative;flex:1;align-items:center;justify-content:center;margin:0;padding:10px 12px;border:1px dashed var(--border);border-radius:8px;font-size:15px;font-weight:650;background:var(--sf2)}
 .qp-again input{position:absolute;inset:0;opacity:0;font-size:18px}
 .qp-title{font-size:15px;font-weight:700;margin:6px 0}
 .qp-search{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:18px;margin-bottom:8px}
@@ -2432,9 +2433,14 @@ button.btn-loading::after{content:'…';margin-left:2px}
   <div class="qp-mask" onclick="closeQuickPhotoSheet()"></div>
   <div class="qp-panel">
     <div class="qp-thumbs" id="qp-thumbs"></div>
-    <label class="qp-again">再加一張
-      <input type="file" accept="image/*" multiple onchange="onQuickPhotoPicked(this)">
-    </label>
+    <div class="qp-add-row">
+      <label class="qp-again">再拍一張
+        <input type="file" accept="image/*" capture="environment" onchange="onQuickPhotoPicked(this)">
+      </label>
+      <label class="qp-again">從相簿
+        <input type="file" accept="image/*" multiple onchange="onQuickPhotoPicked(this)">
+      </label>
+    </div>
     <div class="qp-title">這些照片是哪個任務？</div>
     <input class="qp-search" id="qp-search" placeholder="搜尋任務" oninput="onQuickPhotoSearch(this.value)">
     <div id="qp-cands"></div>

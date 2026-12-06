@@ -10424,6 +10424,8 @@ async function assertPmCanWrite(req, table, recordId, body) {
   const role = gate.auth.role;
   if (isAdminRoleToken(role)) return { ok: true };
   if (role !== 'PM') return { ok: true };
+  // 新增任務不限自己的標案：主 PM 會把任務派給其他人
+  if (table === 'tasks' && !recordId) return { ok: true };
   const user = gate.auth.user;
   const token = await getToken();
   const ids = await projectIdsForWrite(token, table, recordId, body || {});
