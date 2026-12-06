@@ -1802,7 +1802,6 @@ button.btn-loading::after{content:'…';margin-left:2px}
       <div class="tm-page">
         <div class="tm-toolbar">
           <h3>任務管理</h3>
-          <button type="button" class="bsm" id="tm-dup-btn" hidden onclick="toggleDuplicateTaskReport()">找出重複任務</button>
           <div class="tm-scope" id="tm-scope">
             <button type="button" class="tm-scope-btn active" data-scope="mine" onclick="setTmScope('mine')">我的</button>
             <button type="button" class="tm-scope-btn" data-scope="all" onclick="setTmScope('all')">全部</button>
@@ -1813,7 +1812,6 @@ button.btn-loading::after{content:'…';margin-left:2px}
           </div>
         </div>
         <div class="tm-summary" id="tm-summary"></div>
-        <div id="tm-dup-area" hidden></div>
         <div class="tm-controls">
           <div class="tm-group-mode" id="tm-group-mode">
             <button type="button" class="tm-group-btn active" data-mode="proj-assignee" onclick="setTmGroupMode('proj-assignee')">標案 › 負責人</button>
@@ -6357,8 +6355,6 @@ function applyRolePermissions() {
   }
   refreshMobileNav();
   syncQuickPhotoFab();
-  var dupBtn = document.getElementById('tm-dup-btn');
-  if (dupBtn) dupBtn.hidden = !isAdminRole();
 }
 
 function readAuthCache(opts) {
@@ -9182,41 +9178,6 @@ function restoreStatusFilterState() {
   document.querySelectorAll('#task-status-filters .tsf-btn').forEach(function(btn) {
     btn.classList.toggle('active', (btn.dataset.status || '') === currentTaskFilterStatus);
   });
-}
-
-function findDuplicateTaskGroups() {
-  var groups = {};
-  tasksData.forEach(function(t) {
-    var ctx = getTaskContext(t.record_id);
-    if (!ctx) return;
-    var due = fmtDate(ctx.dueTs) || '';
-    var key = [ctx.projName || '', ctx.wiName || '', ctx.f['任務名稱'] || '', due, personName(ctx.f['負責人']) || ''].join('|||');
-    if (!groups[key]) groups[key] = [];
-    groups[key].push(t);
-  });
-  return Object.keys(groups).map(function(k) { return groups[k]; }).filter(function(list) { return list.length > 1; });
-}
-function toggleDuplicateTaskReport() {
-  var area = document.getElementById('tm-dup-area');
-  if (!area || !isAdminRole()) return;
-  if (!area.hidden && area.innerHTML) {
-    area.hidden = true;
-    area.innerHTML = '';
-    return;
-  }
-  var groups = findDuplicateTaskGroups();
-  var html = '<div class="dc" style="margin-bottom:12px"><div class="dch"><h3>疑似重複任務</h3></div>';
-  if (!groups.length) html += '<div style="padding:12px;color:var(--t3);font-size:12px">沒有名稱、到期日、負責人都相同的任務</div>';
-  groups.forEach(function(list) {
-    var ctx = getTaskContext(list[0].record_id);
-    html += '<div style="padding:8px 12px;border-top:1px solid var(--border);font-size:12px"><b>' + escHtml((ctx && ctx.f['任務名稱']) || '任務') + '</b> · '
-      + escHtml((ctx && ctx.projName) || '') + ' · ' + escHtml((ctx && ctx.wiName) || '') + ' · '
-      + escHtml(fmtDate(ctx && ctx.dueTs) || '無到期日') + ' · ' + escHtml(personName(list[0].fields['負責人']) || '未指定')
-      + ' · ' + list.length + ' 筆</div>';
-  });
-  html += '<div style="padding:8px 12px;color:var(--t3);font-size:11px">這裡只列出，不會自動刪除。請到任務上自行刪除。</div></div>';
-  area.innerHTML = html;
-  area.hidden = false;
 }
 
 function taskDueBucket(t) {
