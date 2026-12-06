@@ -8622,20 +8622,7 @@ function pruneSelectedProjects() {
 }
 function projectOwnedByLoginUser(rec) {
   if (!rec || !rec.fields || isProjectArchived(rec)) return false;
-  if (personFieldIsMe(rec.fields['主PM'])) return true;
-  var wis = typeof getWorkitemsForProject === 'function' ? getWorkitemsForProject(rec) : [];
-  for (var i = 0; i < wis.length; i++) {
-    var wf = wis[i].fields || {};
-    if (personFieldIsMe(wf['負責夥伴']) || personFieldIsMe(wf['執行夥伴'])) return true;
-  }
-  var projName = rec.fields['標案名稱'] || '';
-  for (var j = 0; j < tasksData.length; j++) {
-    var assignee = tasksData[j].fields && tasksData[j].fields['負責人'];
-    if (!isTaskAssignedToMe(assignee)) continue;
-    var ctx = getTaskContext(tasksData[j].record_id);
-    if (ctx && projName && ctx.projName === projName) return true;
-  }
-  return false;
+  return personFieldIsMe(rec.fields['主PM']);
 }
 function ensureDefaultProjectSelection() {
   if (!projectSelectNeedsDefault || !projectsData.length) return;
@@ -8645,11 +8632,6 @@ function ensureDefaultProjectSelection() {
   projectsData.forEach(function(rec) {
     if (projectOwnedByLoginUser(rec)) selectedProjectIds.add(rec.record_id);
   });
-  if (!selectedProjectIds.size) {
-    projectsData.forEach(function(rec) {
-      if (isProjectVisible(rec)) selectedProjectIds.add(rec.record_id);
-    });
-  }
   keep.forEach(function(id) { selectedProjectIds.add(id); });
   projectSelectNeedsDefault = false;
   saveSelectedProjects();
@@ -8847,7 +8829,7 @@ function renderProjects() {
   });
   var cardsBlock = cardsHTML
     ? ('<div class="pl-cards">' + cardsHTML + '</div>')
-    : '<div style="padding:8px 10px;color:var(--t3);font-size:11px">' + (selectedCount ? '所選標案無工作項目' : '請點上方藍色按鈕選擇標案') + '</div>';
+    : '<div style="padding:8px 10px;color:var(--t3);font-size:11px">' + (selectedCount ? '所選標案無工作項目' : '你沒有負責的標案') + '</div>';
   if (pickerMount) pickerMount.innerHTML = leftDropdownHTML;
   if (designPickerMount) designPickerMount.innerHTML = designDropdownHTML;
   if (mobilePickerMount) mobilePickerMount.innerHTML = mobileDropdownHTML;
@@ -10077,7 +10059,7 @@ function renderGanttFromData() {
   if (!hasVisibleProj) {
     var ganttEmpty = selectedProjectIds.size
       ? '所選標案尚無可顯示的時程'
-      : '請從左側選擇要顯示的標案';
+      : '你沒有負責的標案';
     ganttArea.innerHTML = '<div style="padding:20px;color:var(--t3);font-size:12px;text-align:center;line-height:1.6">' + ganttEmpty + '</div>';
     return;
   }
