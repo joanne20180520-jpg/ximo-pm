@@ -89,8 +89,9 @@ body.manual-open #tr{right:calc(8px + var(--rw) + min(440px,46vw))}
 #boot-status{display:none;position:fixed;top:var(--th);left:0;right:0;z-index:300;background:#fff3e0;color:#92400e;padding:6px 12px;font-size:13px;text-align:center;border-bottom:1px solid #fcd34d}
 #ptr-hint{display:none;position:fixed;top:var(--th);left:0;right:0;z-index:285;background:#eef4fc;color:#1a4a7a;padding:8px 12px;font-size:14px;text-align:center;border-bottom:1px solid #b8cfe8}
 #ptr-hint.on{display:block}
-#photo-upload-banner{display:none;position:fixed;top:var(--th);left:0;right:0;z-index:286;background:#1a4a7a;color:#fff;padding:9px 12px;font-size:15px;text-align:center}
-#photo-upload-banner.on{display:block}
+#photo-upload-popup{display:none;position:fixed;inset:0;z-index:700;background:rgba(0,0,0,.35);align-items:center;justify-content:center;padding:24px}
+#photo-upload-popup.on{display:flex}
+#photo-upload-banner{background:#fff;color:var(--text);padding:22px 28px;border-radius:14px;font-size:16px;font-weight:600;text-align:center;box-shadow:0 16px 48px rgba(0,0,0,.22);min-width:180px;max-width:calc(100vw - 48px);line-height:1.45}
 #boot-status.syncing{background:#eef4fc;color:#1a4a7a;border-bottom-color:#b8cfe8}
 
 /* body */
@@ -1601,7 +1602,6 @@ button.btn-loading::after{content:'…';margin-left:2px}
   #pp-task .ppb{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
   #pp-task .fg input:not([type=checkbox]):not([type=radio]),#pp-task .fg select,#pp-task .fg textarea{font-size:16px}
   #pp-task #nt-name{resize:none;max-height:88px}
-  #photo-upload-banner{top:calc(var(--th) + 44px)}
   .gantt-wrap,.gsw{touch-action:pan-x pan-y}
   .ch{padding:8px 10px;flex-wrap:wrap;gap:6px}
   .gtb{flex-wrap:wrap}
@@ -1712,7 +1712,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
 
 <div id="boot-status"></div>
 <div id="ptr-hint">下拉更新</div>
-<div id="photo-upload-banner"></div>
+<div id="photo-upload-popup"><div id="photo-upload-banner"></div></div>
 <div id="topbar">
   <div class="logo">璽墨</div>
   <nav class="topnav">
@@ -13516,12 +13516,13 @@ var quickPhotoAttachOnCreate = false;
 var taskPhotoUploadNote = {};
 var photoBannerTimer = null;
 function setPhotoUploadBanner(text) {
+  var pop = document.getElementById('photo-upload-popup');
   var el = document.getElementById('photo-upload-banner');
   if (photoBannerTimer) { clearTimeout(photoBannerTimer); photoBannerTimer = null; }
-  if (!el) return;
-  if (!text) { el.classList.remove('on'); el.textContent = ''; return; }
+  if (!pop || !el) return;
+  if (!text) { pop.classList.remove('on'); el.textContent = ''; return; }
   el.textContent = text;
-  el.classList.add('on');
+  pop.classList.add('on');
   if (text !== '照片上傳中') {
     photoBannerTimer = setTimeout(function() { setPhotoUploadBanner(''); }, 2800);
   }
