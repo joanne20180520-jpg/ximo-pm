@@ -87,6 +87,8 @@ body.manual-open #tr{right:calc(8px + var(--rw) + min(440px,46vw))}
 }
 .topbar-actions{display:flex;align-items:center;gap:6px;flex-shrink:0;margin-left:auto}
 #boot-status{display:none;position:fixed;top:var(--th);left:0;right:0;z-index:300;background:#fff3e0;color:#92400e;padding:6px 12px;font-size:13px;text-align:center;border-bottom:1px solid #fcd34d}
+#ptr-hint{display:none;position:fixed;top:var(--th);left:0;right:0;z-index:285;background:#eef4fc;color:#1a4a7a;padding:8px 12px;font-size:14px;text-align:center;border-bottom:1px solid #b8cfe8}
+#ptr-hint.on{display:block}
 #boot-status.syncing{background:#eef4fc;color:#1a4a7a;border-bottom-color:#b8cfe8}
 
 /* body */
@@ -1683,6 +1685,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
 </div>
 
 <div id="boot-status"></div>
+<div id="ptr-hint">下拉更新</div>
 <div id="topbar">
   <div class="logo">璽墨</div>
   <nav class="topnav">
@@ -22805,7 +22808,95 @@ function bootApp() {
   }
   captureDeepLinkFromUrl();
   initTaskGroupMode();
+  initPullToRefresh();
   runAuthGate();
+}
+function initPullToRefresh() {
+  var startY = 0;
+  var startX = 0;
+  var tracking = false;
+  var ready = false;
+  var busy = false;
+  var hint = document.getElementById('ptr-hint');
+  function setHint(text, on) {
+    if (!hint) return;
+    hint.textContent = text || '';
+    hint.classList.toggle('on', !!on);
+  }
+  function blocked(target) {
+    if (!isMobileLayout()) return true;
+    if (document.querySelector('.po.open')) return true;
+    var qp = document.getElementById('qp-sheet');
+    if (qp && !qp.hidden) return true;
+    var nav = document.getElementById('m-nav-drawer');
+    if (nav && nav.classList.contains('open')) return true;
+    if (target && target.closest && target.closest('input, textarea, select, .proj-picker-panel')) return true;
+    return false;
+  }
+  function scrollParent(node) {
+    var el = node;
+    while (el && el !== document.body && el !== document.documentElement) {
+      if (el.nodeType === 1) {
+        var oy = window.getComputedStyle(el).overflowY;
+        if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && el.scrollHeight > el.clientHeight + 2) return el;
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
+  document.addEventListener('touchstart', function(e) {
+    if (busy || !e.touches || e.touches.length !== 1) { tracking = false; return; }
+    if (blocked(e.target)) { tracking = false; return; }
+    var sc = scrollParent(e.target);
+    if (sc && sc.scrollTop > 2) { tracking = false; return; }
+    startY = e.touches[0].clientY;
+    startX = e.touches[0].clientX;
+    tracking = true;
+    ready = false;
+  }, { passive: true });
+  document.addEventListener('touchmove', function(e) {
+    if (!tracking || busy || !e.touches) return;
+    var dy = e.touches[0].clientY - startY;
+    var dx = e.touches[0].clientX - startX;
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 12) {
+      tracking = false;
+      ready = false;
+      setHint('', false);
+      return;
+    }
+    if (dy > 72) {
+      ready = true;
+      setHint('放開即可更新', true);
+    } else if (dy > 16) {
+      ready = false;
+      setHint('下拉更新', true);
+    } else {
+      ready = false;
+      setHint('', false);
+    }
+  }, { passive: true });
+  function endPull() {
+    if (!tracking) return;
+    tracking = false;
+    if (!ready || busy) {
+      ready = false;
+      setHint('', false);
+      return;
+    }
+    ready = false;
+    busy = true;
+    setHint('更新中…', true);
+    Promise.resolve(loadData({ forceRefresh: true, silent: true })).catch(function() {}).finally(function() {
+      busy = false;
+      setHint('', false);
+    });
+  }
+  document.addEventListener('touchend', endPull, { passive: true });
+  document.addEventListener('touchcancel', function() {
+    tracking = false;
+    ready = false;
+    setHint('', false);
+  }, { passive: true });
 }
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', bootApp);
