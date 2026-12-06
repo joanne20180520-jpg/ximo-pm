@@ -193,6 +193,11 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .tgl.open .tgl-arrow{transform:rotate(90deg)}
 .tgl-body{display:none;padding:0 0 4px 14px;margin-bottom:2px}
 .tgl.open+.tgl-body{display:block}
+.bh-titles{min-width:0;flex:1}
+.tl-hint{font-size:11px;line-height:1.35;color:var(--t3);font-weight:500;letter-spacing:0;text-transform:none;margin-top:1px}
+.ti-meta{font-size:11px;color:var(--t2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tgl-sec{font-size:12px}
+.tgl-overdue{color:#c0392b}
 .tgl-body-person{padding-left:8px}
 .tgl-body-person>.tgl-wi{margin-left:2px}
 .tgl>span:not(.tc):not(.tgl-arrow):not(.tgd):not(.av){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1752,7 +1757,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
   </div>
   <div class="lp-card lp-task-card">
     <div class="bs">
-      <div class="bh"><span class="sl">任務清單</span><button class="badd" onclick="openPopup('pp-task')">＋ 新增</button></div>
+      <div class="bh"><div class="bh-titles"><span class="sl">任務清單</span><div class="tl-hint">這裡是一條條任務，點進去可看詳情、拍照。右邊甘特圖是工作項目的時間。</div></div><button class="badd" onclick="openPopup('pp-task')">＋ 新增</button></div>
       <div class="task-group-mode" id="task-group-mode">
         <button type="button" class="tgm-btn active" data-mode="due" onclick="setTaskGroupMode('due', this)">依到期日</button>
         <button type="button" class="tgm-btn" data-mode="assignee" onclick="setTaskGroupMode('assignee', this)">依負責人</button>
@@ -8933,7 +8938,13 @@ function toggleTaskGroup(hdr, e) {
   var key = taskGroupExpandKey(hdr);
   if (!key) return;
   if (hdr.classList.contains('open')) expandedTaskGroupKeys[key] = 1;
-  else delete expandedTaskGroupKeys[key];
+  else expandedTaskGroupKeys[key] = 0;
+}
+
+function taskSectionIsOpen(key, defaultOpen) {
+  if (expandedTaskGroupKeys[key] === 0) return false;
+  if (expandedTaskGroupKeys[key] === 1) return true;
+  return !!defaultOpen;
 }
 
 /** 負責人顯示名：只取前三字（例：陳沁怡_xm00204 → 陳沁怡） */
@@ -9036,6 +9047,10 @@ function renderTaskRow(t, opts) {
     html += '<button type="button" class="bdel" title="刪除任務" onclick="event.stopPropagation();deleteTask(\'' + t.id + '\',\'' + escAttr(t.name).replace(/'/g, "\\'") + '\')">×</button>';
   }
   html += '<div class="tn">' + formatTaskNameHtml(t.name) + '</div>';
+  var metaParts = [];
+  metaParts.push(t.dueTs ? formatTodoDueDate(t.dueTs) : '未排日期');
+  if (t.wiName && t.wiName !== '未分類') metaParts.push(t.wiName);
+  html += '<div class="ti-meta">' + escHtml(metaParts.join(' · ')) + '</div>';
   if (t.desc) {
     html += '<div class="tdesc" title="' + escAttr(t.desc) + '">' + escHtml(t.desc) + '</div>';
   }
@@ -9101,6 +9116,9 @@ function refreshTaskGroupVisibility() {
       body.querySelectorAll('.ti').forEach(function(ti) {
         if (ti.style.display !== 'none') visibleCount++;
       });
+      body.querySelectorAll(':scope > .ti').forEach(function(ti) {
+        if (ti.style.display !== 'none') visible = true;
+      });
       body.querySelectorAll('.tgl-wi').forEach(function(wi) {
         if (wi.style.display !== 'none') visible = true;
       });
@@ -9139,6 +9157,11 @@ function applyTaskListFilter(proj, status) {
       || kind === currentTaskFilterStatus;
     item.style.display = (matchProj && matchStatus) ? '' : 'none';
   });
+  if (currentTaskFilterStatus === 'done') {
+    document.querySelectorAll('#task-list-body .tgl-done').forEach(function(hdr) {
+      hdr.classList.add('open');
+    });
+  }
   refreshTaskGroupVisibility();
   restoreFilterTagState();
   restoreStatusFilterState();
@@ -9193,9 +9216,44 @@ function toggleDuplicateTaskReport() {
   area.hidden = false;
 }
 
+function taskDueBucket(t) {
+  if (getTaskCardKind(t) === 'done') return 'done';
+  var diff = getDueDayDiff(t.dueTs);
+  if (diff === null) return 'none';
+  if (diff < 0) return 'overdue';
+  if (diff === 0) return 'today';
+  if (diff <= 7) return 'soon';
+  return 'later';
+}
+
+function sortTasksByDue(list) {
+  return list.slice().sort(function(a, b) { return (a.dueTs || 0) - (b.dueTs || 0); });
+}
+
+function renderTaskSection(sectionId, label, tasks, opts) {
+  opts = opts || {};
+  if (!tasks.length) return '';
+  var key = 'wi:' + sectionId + '|';
+  var openByDefault = opts.defaultOpen !== false;
+  if (opts.forceOpen) openByDefault = true;
+  var isOpen = opts.forceOpen || taskSectionIsOpen(key, openByDefault);
+  var cls = 'tgl tgl-wi tgl-sec' + (opts.extraClass ? ' ' + opts.extraClass : '') + (isOpen ? ' open' : '');
+  var html = '<div class="' + cls + '" data-wi="' + escAttr(sectionId) + '" data-proj="" onclick="toggleTaskGroup(this, event)">';
+  html += '<span class="tgl-arrow">▶</span>';
+  html += '<span title="' + escAttr(label) + '">' + escHtml(label) + '</span>';
+  html += '<span class="tc">' + tasks.length + '</span></div>';
+  html += '<div class="tgl-body">';
+  sortTasksByDue(tasks).forEach(function(t) {
+    html += renderTaskRow(t, { hideAssignee: !!opts.hideAssignee });
+  });
+  html += '</div>';
+  return html;
+}
+
 function renderTasks() {
   var filteredTasks = getFilteredTaskItems();
   var html = '';
+  var showDone = currentTaskFilterStatus === 'done';
 
   if (taskGroupMode === 'assignee') {
     var byAssignee = {};
@@ -9207,23 +9265,38 @@ function renderTasks() {
     Object.keys(byAssignee).sort(function(a, b) {
       return a.localeCompare(b, 'zh-Hant');
     }).forEach(function(name) {
-      var wiGroups = groupTasksByWorkitem(byAssignee[name]);
-      var sortedWi = Object.keys(wiGroups).map(function(k) { return wiGroups[k]; })
-        .sort(function(a, b) { return a.earliestDue - b.earliestDue; });
-      html += '<div class="tgl tgl-person' + (expandedTaskGroupKeys['person:' + name] ? ' open' : '') + '" onclick="toggleTaskGroup(this, event)">';
+      var openTasks = [];
+      var doneTasks = [];
+      byAssignee[name].forEach(function(t) {
+        if (getTaskCardKind(t) === 'done') doneTasks.push(t);
+        else openTasks.push(t);
+      });
+      var personKey = 'person:' + name;
+      var personOpen = taskSectionIsOpen(personKey, true);
+      html += '<div class="tgl tgl-person' + (personOpen ? ' open' : '') + '" onclick="toggleTaskGroup(this, event)">';
       html += '<span class="tgl-arrow">▶</span>';
       html += '<span class="av ' + avatarClass(name) + '">' + personInitial(name) + '</span>';
       html += '<span title="' + escAttr(name) + '">' + escHtml(name) + '</span>';
       html += '<span class="tc">' + byAssignee[name].length + '</span></div>';
       html += '<div class="tgl-body tgl-body-person">';
-      sortedWi.forEach(function(g) { html += renderWorkitemGroup(g, { hideAssignee: true }); });
+      sortTasksByDue(openTasks).forEach(function(t) {
+        html += renderTaskRow(t, { hideAssignee: true });
+      });
+      html += renderTaskSection('done:' + name, '已完成', doneTasks, { hideAssignee: true, defaultOpen: false, forceOpen: showDone, extraClass: 'tgl-done' });
       html += '</div>';
     });
   } else {
-    var wiGroups = groupTasksByWorkitem(filteredTasks);
-    var sortedWi = Object.keys(wiGroups).map(function(k) { return wiGroups[k]; })
-      .sort(function(a, b) { return a.earliestDue - b.earliestDue; });
-    sortedWi.forEach(function(g) { html += renderWorkitemGroup(g, { hideAssignee: false }); });
+    var buckets = { overdue: [], today: [], soon: [], later: [], none: [], done: [] };
+    filteredTasks.forEach(function(t) {
+      var bucket = taskDueBucket(t);
+      if (buckets[bucket]) buckets[bucket].push(t);
+    });
+    html += renderTaskSection('due:overdue', '逾期', buckets.overdue, { extraClass: 'tgl-overdue' });
+    html += renderTaskSection('due:today', '今天到期', buckets.today);
+    html += renderTaskSection('due:soon', '7 天內', buckets.soon);
+    html += renderTaskSection('due:later', '之後', buckets.later);
+    html += renderTaskSection('due:none', '還沒排日期', buckets.none);
+    html += renderTaskSection('due:done', '已完成', buckets.done, { defaultOpen: false, forceOpen: showDone, extraClass: 'tgl-done' });
   }
 
   document.getElementById('task-list-body').innerHTML = html
