@@ -696,7 +696,7 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .gf{width:210px;flex-shrink:0;border-right:2px solid var(--border);background:var(--surface)}
 .gfh{height:56px;background:var(--sf2);border-bottom:none;display:flex;align-items:flex-end;padding:0 10px 6px}
 .gfh span{font-size:12px;font-weight:600;color:var(--t3)}
-.grl{height:44px;padding:5px 10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;justify-content:center}
+.grl{height:44px;padding:5px 10px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;justify-content:flex-start}
 .grl:last-child{border-bottom:none}
 .grl.grl-done{cursor:pointer;user-select:none}
 .grl.grl-done:hover{background:#f3f1ed}
@@ -862,14 +862,29 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .dt{width:100%;border-collapse:collapse}
 .dt th{padding:7px 10px;font-size:10px;font-weight:600;color:var(--t3);border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
 .dt td{padding:7px 10px;font-size:11px;border-bottom:1px solid var(--border)}
+#pg-e .dt th:nth-child(1),#pg-e .dt td:nth-child(1){max-width:220px}
+#pg-e .dt th:nth-child(4),#pg-e .dt td:nth-child(4){width:88px;white-space:nowrap}
+#pg-e .dt th:nth-child(5),#pg-e .dt td:nth-child(5),#pg-e .dt th:nth-child(6),#pg-e .dt td:nth-child(6){width:96px;white-space:nowrap}
+#pg-e .dt th:nth-child(7),#pg-e .dt td:nth-child(7){width:72px}
+#pg-d .dt th:nth-child(4),#pg-d .dt td:nth-child(4),#pg-d .dt th:nth-child(5),#pg-d .dt td:nth-child(5){width:88px;white-space:nowrap}
+.page-proj-bar{display:none;align-items:center;gap:10px;padding:8px 12px;margin-bottom:10px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r)}
+@media (min-width:861px){
+  body.page-wide #lp,body.page-wide #rp,body.page-wide #tl,body.page-wide #tr{display:none !important}
+  body.page-wide .page-proj-bar,body.page-wide #design-filter-bar{display:flex}
+  body.todo-quiet #rp{width:72px}
+  body.todo-quiet #tr{right:calc(8px + 72px)}
+}
+.todo-quiet-bar{padding:14px 8px;text-align:center;font-size:12px;color:var(--t3);writing-mode:vertical-rl;letter-spacing:2px}
+.task-status-select{margin:0 8px 6px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:#fff}
+#task-filters{display:none}
 .dt tr:last-child td{border-bottom:none}
 .dt tr.erow{cursor:pointer}
 .dt tr.erow:hover td{background:var(--sf2)}
 .gr td{background:var(--sf2);font-weight:600;font-size:11px;color:var(--t2);padding:5px 10px}
-.st{display:inline-block;padding:2px 7px;border-radius:20px;font-size:10px;font-weight:500}
+.st{display:inline-block;padding:2px 7px;border-radius:20px;font-size:10px;font-weight:500;white-space:nowrap;min-width:52px;text-align:center}
 .std{background:#e6f4ee;color:#1a7a45}
 .stp{background:#fff3e0;color:#b06000}
-.ds{display:inline-block;padding:2px 7px;border-radius:20px;font-size:10px;font-weight:500;background:#fff3e0;color:#b06000}
+.ds{display:inline-block;padding:2px 7px;border-radius:20px;font-size:10px;font-weight:500;background:#fff3e0;color:#b06000;white-space:nowrap;min-width:52px;text-align:center}
 .ds-done{background:#e8f5e9;color:#2e7d32}
 .ds-doing{background:#fff3e0;color:#c05600}
 .ds-pending{background:#f0f0f0;color:#888}
@@ -1744,13 +1759,13 @@ button.btn-loading::after{content:'…';margin-left:2px}
         <button type="button" class="tgm-btn" data-mode="assignee" onclick="setTaskGroupMode('assignee', this)">依負責人</button>
       </div>
       <div class="ft" id="task-filters"></div>
-      <div class="task-status-filters" id="task-status-filters">
-        <button type="button" class="tsf-btn active" data-status="" onclick="setTaskStatusFilter('', this)">全部</button>
-        <button type="button" class="tsf-btn tsf-overdue" data-status="overdue" onclick="setTaskStatusFilter('overdue', this)">逾期</button>
-        <button type="button" class="tsf-btn" data-status="doing" onclick="setTaskStatusFilter('doing', this)">進行中</button>
-        <button type="button" class="tsf-btn" data-status="pending" onclick="setTaskStatusFilter('pending', this)">未開始</button>
-        <button type="button" class="tsf-btn" data-status="done" onclick="setTaskStatusFilter('done', this)">已完成</button>
-      </div>
+      <select id="task-status-select" class="task-status-select" onchange="setTaskStatusFilter(this.value, null)">
+        <option value="">全部狀態</option>
+        <option value="overdue">逾期</option>
+        <option value="doing">進行中</option>
+        <option value="pending">未開始</option>
+        <option value="done">已完成</option>
+      </select>
       <div class="tl2" id="task-list-body">
         <div style="padding:12px;color:var(--t3);font-size:11px">載入中...</div>
       </div>
@@ -1789,6 +1804,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
       <div class="tm-page">
         <div class="tm-toolbar">
           <h3>任務管理</h3>
+          <button type="button" class="bsm" id="tm-dup-btn" hidden onclick="toggleDuplicateTaskReport()">找出重複任務</button>
           <div class="tm-scope" id="tm-scope">
             <button type="button" class="tm-scope-btn active" data-scope="mine" onclick="setTmScope('mine')">我的</button>
             <button type="button" class="tm-scope-btn" data-scope="all" onclick="setTmScope('all')">全部</button>
@@ -1799,6 +1815,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
           </div>
         </div>
         <div class="tm-summary" id="tm-summary"></div>
+        <div id="tm-dup-area" hidden></div>
         <div class="tm-controls">
           <div class="tm-group-mode" id="tm-group-mode">
             <button type="button" class="tm-group-btn active" data-mode="proj-assignee" onclick="setTmGroupMode('proj-assignee')">標案 › 負責人</button>
@@ -1836,11 +1853,13 @@ button.btn-loading::after{content:'…';margin-left:2px}
 
     <!-- 費用管理 -->
     <div id="pg-b" class="page">
+      <div class="page-proj-bar"><span class="design-filter-label">篩選標案</span><div id="budget-proj-picker-mount" class="design-proj-picker-mount"></div></div>
       <div id="budget-area"><div style="padding:20px;color:var(--t3);font-size:12px;text-align:center">載入中...</div></div>
     </div>
 
     <!-- 支出明細 -->
     <div id="pg-e" class="page">
+      <div class="page-proj-bar"><span class="design-filter-label">篩選標案</span><div id="expense-proj-picker-mount" class="design-proj-picker-mount"></div></div>
       <div id="expense-area"><div style="padding:20px;color:var(--t3);font-size:12px;text-align:center">載入中...</div></div>
     </div>
 
@@ -2795,6 +2814,9 @@ function sw(btn,id){
     });
   }
   if(id==='pg-ai') { renderAiPage(); syncAiComposerBounds(); }
+  document.body.classList.toggle('page-wide', id !== 'pg-s');
+  if (id !== 'pg-s') document.body.classList.remove('todo-quiet');
+  syncAiComposerBounds();
   syncQuickPhotoFab();
 }
 
@@ -5144,12 +5166,27 @@ function paintGantt(key,proj,vs,ve,total,cw){
 
   var GANTT_BAR_H = 28;
   var GANTT_BAR_STEP = 30;
+  var GANTT_BAR_CAP = 6;
+  function barsInView(row) {
+    return (row.bars || []).filter(function(bar) {
+      var bs = new Date(bar.s);
+      var be = new Date(bar.e);
+      return be >= vs && bs <= ve;
+    });
+  }
+  function rowHeightFor(row, visibleCount) {
+    if (!isGanttWiExpanded(row)) return 36;
+    if (!visibleCount) return 36;
+    var shown = Math.min(visibleCount, GANTT_BAR_CAP);
+    return Math.max(36, shown * GANTT_BAR_STEP + 14);
+  }
 
   // fixed left labels (body only; header lives in sticky date head)
   var fixBody='';
   proj.rows.forEach(function(row){
     var expanded = isGanttWiExpanded(row);
-    var rowH = expanded ? Math.max(48, Math.max(1, row.bars.length) * GANTT_BAR_STEP + 14) : 36;
+    var visibleBars = barsInView(row);
+    var rowH = rowHeightFor(row, visibleBars.length);
     var doneCls = row.done ? (' grl-done' + (expanded ? '' : ' grl-done-collapsed')) : '';
     var toggleAttr = row.done && row.wiId
       ? (' onclick="toggleGanttWiRow(\'' + key + '\',\'' + row.wiId + '\',event)"')
@@ -5160,6 +5197,9 @@ function paintGantt(key,proj,vs,ve,total,cw){
     }
     nameHtml += '<span class="grn-text">' + escHtml(row.n) + '</span>';
     if (row.done) nameHtml += '<span class="gwi-done-tag">已完成</span>';
+    if (expanded && visibleBars.length > GANTT_BAR_CAP) {
+      nameHtml += '<span class="gwi-done-tag">還有 ' + (visibleBars.length - GANTT_BAR_CAP) + ' 筆</span>';
+    }
     fixBody+='<div class="grl'+doneCls+'" style="height:'+rowH+'px"'+toggleAttr+'>'
       +'<div class="grn">'+nameHtml+'</div>'
       +'<div class="grm" title="日期 · 進度／權重（—＝尚未分配權重）">'+escHtml(row.m)+'</div></div>';
@@ -5173,7 +5213,8 @@ function paintGantt(key,proj,vs,ve,total,cw){
   var tmH='';
   proj.rows.forEach(function(row){
     var expanded = isGanttWiExpanded(row);
-    var rowH = expanded ? Math.max(48, Math.max(1, row.bars.length) * GANTT_BAR_STEP + 14) : 36;
+    var visibleBars = barsInView(row);
+    var rowH = rowHeightFor(row, visibleBars.length);
     if (row.done && !expanded) {
       tmH+='<div class="gtr gtr-done-collapsed" style="width:'+tw+'px;height:'+rowH+'px"'
         +(row.wiId ? (' onclick="toggleGanttWiRow(\''+key+'\',\''+row.wiId+'\',event)"') : '')
@@ -5181,7 +5222,7 @@ function paintGantt(key,proj,vs,ve,total,cw){
       return;
     }
     var bH=tlHTML;
-    var rowBars = row.bars.slice().sort(function(a, b) {
+    var rowBars = visibleBars.slice().sort(function(a, b) {
       var ad = a.done ? 1 : 0;
       var bd = b.done ? 1 : 0;
       if (ad !== bd) return ad - bd;
@@ -5190,6 +5231,7 @@ function paintGantt(key,proj,vs,ve,total,cw){
       return am - bm;
     });
     rowBars.forEach(function(bar, bi){
+      if (bi >= GANTT_BAR_CAP) return;
       var bs=new Date(bar.s),be=new Date(bar.e);
       var bx=dif(vs,bs)*CW,bw=(dif(bs,be)+1)*CW-2;
       if(bx+bw<0||bx>tw)return;
@@ -6330,6 +6372,8 @@ function applyRolePermissions() {
   }
   refreshMobileNav();
   syncQuickPhotoFab();
+  var dupBtn = document.getElementById('tm-dup-btn');
+  if (dupBtn) dupBtn.hidden = !isAdminRole();
 }
 
 function readAuthCache(opts) {
@@ -6706,7 +6750,7 @@ var DESIGN_INVOICE_OPTIONS = [
   '奎爾策略行銷有限公司/統編：60448314'
 ];
 
-function personName(field) {
+function personNameRaw(field) {
   if (!field) return '';
   if (typeof field === 'string') return field.trim();
   if (Array.isArray(field) && field[0]) {
@@ -6715,6 +6759,11 @@ function personName(field) {
   }
   if (typeof field === 'object') return field.name || field.en_name || field.text || '';
   return '';
+}
+function personName(field) {
+  var raw = personNameRaw(field);
+  if (!raw) return '';
+  return splitPersonNameCode(raw).name || raw;
 }
 function personInitial(name) { return name ? name.charAt(0).toUpperCase() : '?'; }
 function avatarClass(name) {
@@ -8774,6 +8823,10 @@ function renderProjects() {
   if (pickerMount) pickerMount.innerHTML = leftDropdownHTML;
   if (designPickerMount) designPickerMount.innerHTML = designDropdownHTML;
   if (mobilePickerMount) mobilePickerMount.innerHTML = mobileDropdownHTML;
+  ['budget-proj-picker-mount', 'expense-proj-picker-mount'].forEach(function(id, idx) {
+    var mount = document.getElementById(id);
+    if (mount) mount.innerHTML = buildProjectPickerDropdownHTML(id + '-root');
+  });
   if (container) container.innerHTML = cardsBlock;
   fillAiProjectSelect();
 }
@@ -9053,6 +9106,41 @@ function restoreStatusFilterState() {
   });
 }
 
+function findDuplicateTaskGroups() {
+  var groups = {};
+  tasksData.forEach(function(t) {
+    var ctx = getTaskContext(t.record_id);
+    if (!ctx) return;
+    var due = fmtDate(ctx.dueTs) || '';
+    var key = [ctx.projName || '', ctx.wiName || '', ctx.f['任務名稱'] || '', due, personName(ctx.f['負責人']) || ''].join('|||');
+    if (!groups[key]) groups[key] = [];
+    groups[key].push(t);
+  });
+  return Object.keys(groups).map(function(k) { return groups[k]; }).filter(function(list) { return list.length > 1; });
+}
+function toggleDuplicateTaskReport() {
+  var area = document.getElementById('tm-dup-area');
+  if (!area || !isAdminRole()) return;
+  if (!area.hidden && area.innerHTML) {
+    area.hidden = true;
+    area.innerHTML = '';
+    return;
+  }
+  var groups = findDuplicateTaskGroups();
+  var html = '<div class="dc" style="margin-bottom:12px"><div class="dch"><h3>疑似重複任務</h3></div>';
+  if (!groups.length) html += '<div style="padding:12px;color:var(--t3);font-size:12px">沒有名稱、到期日、負責人都相同的任務</div>';
+  groups.forEach(function(list) {
+    var ctx = getTaskContext(list[0].record_id);
+    html += '<div style="padding:8px 12px;border-top:1px solid var(--border);font-size:12px"><b>' + escHtml((ctx && ctx.f['任務名稱']) || '任務') + '</b> · '
+      + escHtml((ctx && ctx.projName) || '') + ' · ' + escHtml((ctx && ctx.wiName) || '') + ' · '
+      + escHtml(fmtDate(ctx && ctx.dueTs) || '無到期日') + ' · ' + escHtml(personName(list[0].fields['負責人']) || '未指定')
+      + ' · ' + list.length + ' 筆</div>';
+  });
+  html += '<div style="padding:8px 12px;color:var(--t3);font-size:11px">這裡只列出，不會自動刪除。請到任務上自行刪除。</div></div>';
+  area.innerHTML = html;
+  area.hidden = false;
+}
+
 function renderTasks() {
   var filteredTasks = getFilteredTaskItems();
   var html = '';
@@ -9274,6 +9362,13 @@ function renderTeamPanel() {
   var effectiveScope = getEffectiveTodoScope();
   var buckets = buildTodoTaskItems(effectiveScope);
   var mineBuckets = effectiveScope === 'mine' ? buckets : buildTodoTaskItems('mine');
+  var quiet = !buckets.overdue.length && !buckets.today.length && !buckets.soon.length;
+  document.body.classList.toggle('todo-quiet', quiet);
+  if (quiet) {
+    area.innerHTML = '<div class="todo-quiet-bar">無待辦</div>';
+    updateTodoOverdueChrome(mineBuckets.overdue.length);
+    return;
+  }
   var groupByAssignee = effectiveScope === 'all';
   var html = '';
   if (isAdminRole()) html += renderDesignDeleteQueue('review');
@@ -9890,6 +9985,7 @@ function getDesignBarRange(f) {
 
 // ── 渲染甘特圖（使用真實資料）──
 function renderGanttFromData() {
+  updLabel();
   var ganttArea = document.getElementById('gantt-area');
   if (!ganttArea) return;
   ganttArea.innerHTML = '';
@@ -10833,8 +10929,19 @@ function fillMilestoneProjSelect() {
   });
   sel.innerHTML = html;
   if (prev && sel.querySelector('option[value="' + prev + '"]')) sel.value = prev;
-  else if (selectedProjectIds.size === 1) {
-    selectedProjectIds.forEach(function(id) { sel.value = id; });
+  else {
+    var pick = '';
+    projectsData.forEach(function(rec) {
+      if (pick || !isProjectVisible(rec) || !isProjectMine(rec)) return;
+      pick = rec.record_id;
+    });
+    if (!pick) {
+      projectsData.forEach(function(rec) {
+        if (pick || !isProjectSelected(rec)) return;
+        pick = rec.record_id;
+      });
+    }
+    if (pick) sel.value = pick;
   }
   milestonePageProjId = sel.value || null;
   fillMilestoneDefaultWiSelect();
@@ -11900,6 +12007,19 @@ function confirmGenerateTasks() {
             var taskChain = Promise.resolve();
             pending.forEach(function(plan) {
               taskChain = taskChain.then(function() {
+                var dueTs = plan.due ? dateInputToTs(plan.due) : 0;
+                var assigneeName = personName(larkPerson(plan.assignee) || pmPerson);
+                var dup = tasksData.some(function(t) {
+                  if (getLinkIds(t.fields['所屬工作項目']).indexOf(wiId) < 0) return false;
+                  if ((t.fields['任務名稱'] || '') !== (plan.name || '')) return false;
+                  var existingDue = Number(t.fields['預計完成日']) || 0;
+                  if (dueTs && existingDue && Math.abs(existingDue - dueTs) > 12 * 3600000) return false;
+                  return namesMatch(personName(t.fields['負責人']), assigneeName);
+                });
+                if (dup) {
+                  plan._skippedDup = true;
+                  return;
+                }
                 return optimisticCreate('tasks', buildTaskFieldsFromPlanItem(plan, wiId, pmPerson), { failMsg: '建立任務失敗' }).then(function(res) {
                   var tid = extractClientRecordId(res);
                   if (!tid) {
@@ -11943,6 +12063,13 @@ function confirmGenerateTasks() {
     goToScheduleAfterMilestoneTasks(milestonePageProjId);
     updateTaskTimeBadge();
     expandTaskGroupsByNames(Object.keys(wiUsed));
+    var skipped = 0;
+    list.forEach(function(ms) {
+      (ms.plannedGroups || []).forEach(function(group) {
+        (group.tasks || []).forEach(function(t) { if (t && t._skippedDup) skipped++; });
+      });
+    });
+    if (skipped) alert('已略過 ' + skipped + ' 筆名稱、到期日、負責人都相同的任務');
   }).catch(function(err) {
     alert('產生任務失敗：' + (err.message || '請稍後再試'));
   }).finally(function() {
@@ -14322,10 +14449,9 @@ function escHtml(s) {
 function shortProjLabel(name) {
   var s = String(name || '').trim();
   if (!s) return '';
-  var m = s.match(/^(\d{2,4})(?:\s*年(?:度)?)?/);
-  if (m) return m[1] + '年';
-  if (s.length <= 8) return s;
-  return s.slice(0, 8) + '…';
+  s = s.replace(/^\d{2,4}\s*年(?:度)?/, '').trim();
+  if (s.length <= 6) return s;
+  return s.slice(0, 6);
 }
 
 function onDailyLogProjFilterChange() {
@@ -15538,7 +15664,7 @@ var journalDoneGroupOpen = {};
 function splitPersonNameCode(name) {
   var s = String(name || '').trim();
   if (!s) return { name: '', code: '' };
-  var m = s.match(/^(.+?)[_／\/\s]+([A-Za-z]{1,6}\d{2,})$/);
+  var m = s.match(/^(.+?)[_＿／\/\s]+([A-Za-z]{1,8}\d{2,})$/);
   if (m) return { name: m[1].trim(), code: m[2].trim() };
   return { name: s, code: '' };
 }
@@ -15919,8 +16045,7 @@ function renderJournalPersonCard(p) {
   var hasBlock = personJournalHasBlock(p);
   var html = '<div class="j-person-section' + (hasBlock ? ' has-block' : '') + '">';
   html += '<div class="j-person-hdr">';
-  html += '<div class="j-person-name">' + escHtml(parts.name || p.name || '—') + '</div>';
-  if (parts.code) html += '<div class="j-person-code">' + escHtml(parts.code) + '</div>';
+  html += '<div class="j-person-name" title="' + escAttr(parts.code || '') + '">' + escHtml(parts.name || p.name || '—') + '</div>';
   html += '</div>';
 
   if (p.projects && p.projects.length) {
@@ -18589,7 +18714,10 @@ function saveDesignVersion() {
 function renderDesignPersonCell(name) {
   var n = (name || '').trim();
   if (!n) return '<span style="color:var(--t3)">—</span>';
-  return '<span class="des-person"><span class="av ' + avatarClass(n) + '">' + personInitial(n) + '</span><span>' + escHtml(n) + '</span></span>';
+  var parts = splitPersonNameCode(n);
+  var shown = parts.name || n;
+  var tip = parts.code ? (' title="' + escAttr(parts.name + ' · ' + parts.code) + '"') : '';
+  return '<span class="des-person"' + tip + '><span class="av ' + avatarClass(shown) + '">' + personInitial(shown) + '</span><span>' + escHtml(shown) + '</span></span>';
 }
 
 function designStatusSortRank(designStatus) {
@@ -18825,7 +18953,7 @@ function renderDesigns() {
     });
   });
 
-  function renderDesignTaskRows(d, colCount, showProgress, showDesignStatus) {
+function renderDesignTaskRows(d, colCount, showProgress, showDesignStatus, hidePeople) {
     var expanded = !!designExpandedIds[d.id];
     var finalBadge = d.finalized
       ? '<span class="ds ds-final">已定稿</span>'
@@ -18846,8 +18974,8 @@ function renderDesigns() {
       + '<span class="des-name-text">' + escHtml(d.name) + '</span>'
       + designDeleteBadgeHtml(d.deleteStatus)
       + '</td>'
-      + '<td' + (canBasicEdit ? cellClick + ' title="編輯負責PM／設計師／進度"' : '') + '>' + renderDesignPersonCell(d.pm) + '</td>'
-      + '<td' + (canBasicEdit ? cellClick + ' title="編輯負責PM／設計師／進度"' : '') + '>' + renderDesignPersonCell(d.designer) + '</td>';
+      + '<td' + (hidePeople ? '' : (canBasicEdit ? cellClick + ' title="編輯負責PM／設計師／進度"' : '')) + '>' + (hidePeople ? '' : renderDesignPersonCell(d.pm)) + '</td>'
+      + '<td' + (hidePeople ? '' : (canBasicEdit ? cellClick + ' title="編輯負責PM／設計師／進度"' : '')) + '>' + (hidePeople ? '' : renderDesignPersonCell(d.designer)) + '</td>';
     if (showProgress) {
       rows += '<td' + progressClick + '>' + renderDesignProgressCell(d.progressStatus || d.status, d.progressNum) + '</td>';
     }
@@ -18889,15 +19017,22 @@ function renderDesigns() {
     var rows = '';
     wiGroups.forEach(function(g) {
       var wiOpen = isDesignWiExpanded(g.key);
+      var samePeople = g.designs.length > 0 && g.designs.every(function(d) {
+        return d.pm === g.designs[0].pm && d.designer === g.designs[0].designer;
+      });
+      var who = '';
+      if (samePeople) {
+        who = ' · ' + (g.designs[0].pm || '—') + '／' + (g.designs[0].designer || '—');
+      }
       rows += '<tr class="des-wi-row" onclick=\'toggleDesignWiExpand(' + JSON.stringify(String(g.key)) + ',event)\'>'
         + '<td colspan="' + colCount + '"><span class="des-wi-title">'
         + '<button type="button" class="des-toggle" title="收合／展開工作項目">' + (wiOpen ? '▼' : '▶') + '</button>'
-        + '<span>' + escHtml(g.name) + '</span>'
+        + '<span>' + escHtml(g.name) + escHtml(who) + '</span>'
         + '<span class="des-wi-count">' + g.designs.length + '</span>'
         + '</span></td></tr>';
       if (!wiOpen) return;
       g.designs.forEach(function(d) {
-        rows += renderDesignTaskRows(d, colCount, showProgress, showDesignStatus);
+        rows += renderDesignTaskRows(d, colCount, showProgress, showDesignStatus, samePeople);
       });
     });
     var ths = ['設計項目名稱', '負責PM', '設計師'];
@@ -19315,11 +19450,11 @@ function getMemberSelectOptions(opts) {
   Object.keys(byId).sort(function(a, b) {
     return byId[a].localeCompare(byId[b], 'zh-Hant');
   }).forEach(function(id) {
-    labels.push(byId[id]);
+    labels.push(splitPersonNameCode(byId[id]).name || byId[id]);
     values.push(id);
   });
   nameOnly.sort(function(a, b) { return a.localeCompare(b, 'zh-Hant'); }).forEach(function(name) {
-    labels.push(name);
+    labels.push(splitPersonNameCode(name).name || name);
     values.push(name);
   });
   if (!labels.length) {
@@ -19445,7 +19580,7 @@ function selectMemberOption(sel, personField) {
   }
   if (name) {
     for (var j = 0; j < sel.options.length; j++) {
-      if (sel.options[j].text === name || sel.options[j].value === name) {
+      if (namesMatch(sel.options[j].text, name) || sel.options[j].value === name) {
         sel.selectedIndex = j;
         return;
       }
@@ -19458,6 +19593,14 @@ function larkPerson(nameOrId) {
   if (!raw || raw === '—') return undefined;
   if (/^ou_/i.test(raw) || /^on_/i.test(raw)) return [{ id: raw }];
   var m = membersMap[raw];
+  if (!m) {
+    Object.keys(membersMap).some(function(k) {
+      if (!namesMatch(k, raw)) return false;
+      m = membersMap[k];
+      raw = k;
+      return true;
+    });
+  }
   if (m && m.id && (/^ou_/i.test(String(m.id)) || /^on_/i.test(String(m.id)))) {
     return [{ id: String(m.id), name: raw }];
   }
