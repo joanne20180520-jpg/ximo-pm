@@ -10333,6 +10333,135 @@ async function requireSignedInMember(req) {
   return { ok: true, auth: auth };
 }
 
+function fieldOpenId(field) {
+  if (!field) return '';
+  if (Array.isArray(field) && field[0]) return String(field[0].id || field[0].open_id || '');
+  return '';
+}
+function fieldPersonName(field) {
+  if (!field) return '';
+  if (typeof field === 'string') return field.trim();
+  if (Array.isArray(field) && field[0]) return String(field[0].name || field[0].en_name || '').trim();
+  if (field.name) return String(field.name).trim();
+  return '';
+}
+function userMatchesPersonField(user, field) {
+  if (!user || !field) return false;
+  const oid = fieldOpenId(field);
+  if (user.openId && oid && user.openId === oid) return true;
+  const name = fieldPersonName(field);
+  if (!name) return false;
+  return namesMatch(user.name, name) || namesMatch(user.enName, name);
+}
+
+let projectScopeCache = { ts: 0, projects: null, workitems: null };
+async function loadProjectScope(token) {
+  if (projectScopeCache.projects && Date.now() - projectScopeCache.ts < 20000) return projectScopeCache;
+  const [projects, workitems] = await Promise.all([
+    fetchTableRecordsSafe(token, 'projects'),
+    fetchTableRecordsSafe(token, 'workitems')
+  ]);
+  projectScopeCache = {
+    ts: Date.now(),
+    projects: projects.records || [],
+    workitems: workitems.records || []
+  };
+  return projectScopeCache;
+}
+function mineProjectIdSet(user, projects, workitems) {
+  const mine = {};
+  (projects || []).forEach(function(p) {
+    if (p && userMatchesPersonField(user, p.fields && p.fields['主PM'])) mine[p.record_id] = 1;
+  });
+  (workitems || []).forEach(function(w) {
+    const f = (w && w.fields) || {};
+    if (!userMatchesPersonField(user, f['負責夥伴']) && !userMatchesPersonField(user, f['執行夥伴'])) return;
+    getLinkIds(f['所屬標案']).forEach(function(id) { if (id) mine[id] = 1; });
+  });
+  return mine;
+}
+function projectIdsFromFields(table, fields) {
+  const f = fields || {};
+  if (table === 'projects') return [];
+  const ids = []
+    .concat(getLinkIds(f['所屬標案']))
+    .concat(getLinkIds(f['所數標案']))
+    .concat(getLinkIds(f['標案']));
+  return ids.filter(function(id, i) { return id && ids.indexOf(id) === i; });
+}
+async function projectIdsForWrite(token, table, recordId, body) {
+  const fromBody = projectIdsFromFields(table, body);
+  if (table === 'tasks' || (table === 'designs' && !fromBody.length)) {
+    const wiIds = getLinkIds((body && body['所屬工作項目']) || []);
+    if (wiIds.length) {
+      const scope = await loadProjectScope(token);
+      const wi = (scope.workitems || []).find(function(w) { return w.record_id === wiIds[0]; });
+      if (wi) return projectIdsFromFields('workitems', wi.fields);
+    }
+  }
+  if (fromBody.length) return fromBody;
+  if (!recordId) return [];
+  try {
+    const rec = await getRecordById(token, tableIdFor(table), recordId, appTokenForTable(table));
+    const ids = projectIdsFromFields(table, rec && rec.fields);
+    if (ids.length) return ids;
+    if (table === 'tasks' || table === 'designs') {
+      const wiIds = getLinkIds(rec && rec.fields && rec.fields['所屬工作項目']);
+      if (wiIds.length) {
+        const scope = await loadProjectScope(token);
+        const wi = (scope.workitems || []).find(function(w) { return w.record_id === wiIds[0]; });
+        if (wi) return projectIdsFromFields('workitems', wi.fields);
+      }
+    }
+  } catch (e) {}
+  return [];
+}
+async function assertPmCanWrite(req, table, recordId, body) {
+  const scoped = { tasks: 1, expenses: 1, milestones: 1, designs: 1, journal: 1, payments: 1 };
+  if (!scoped[table]) return { ok: true };
+  const gate = await requireSignedInMember(req);
+  if (!gate.ok) return gate;
+  const role = gate.auth.role;
+  if (isAdminRoleToken(role)) return { ok: true };
+  if (role !== 'PM') return { ok: true };
+  const user = gate.auth.user;
+  const token = await getToken();
+  const ids = await projectIdsForWrite(token, table, recordId, body || {});
+  if (!ids.length) return { ok: false, status: 403, error: '這是其他 PM 的標案，無法修改' };
+  const scope = await loadProjectScope(token);
+  const mine = mineProjectIdSet(user, scope.projects, scope.workitems);
+  if (table === 'tasks' && recordId) {
+    try {
+      const rec = await getRecordById(token, tableIdFor('tasks'), recordId, appTokenForTable('tasks'));
+      const assignee = rec && rec.fields ? rec.fields['負責人'] : null;
+      if (userMatchesPersonField(user, assignee)) return { ok: true };
+    } catch (e) {}
+  }
+  if (ids.some(function(id) { return mine[id]; })) return { ok: true };
+  return { ok: false, status: 403, error: '這是其他 PM 的標案，無法修改' };
+}
+async function filterPayloadForPm(req, payload) {
+  const gate = await requireSignedInMember(req);
+  if (!gate.ok || !gate.auth || gate.auth.role !== 'PM') return payload;
+  const user = gate.auth.user;
+  const token = await getToken();
+  const projects = (payload.projects && payload.projects.records) || (await fetchTableRecordsSafe(token, 'projects')).records || [];
+  const workitems = (payload.workitems && payload.workitems.records) || (await fetchTableRecordsSafe(token, 'workitems')).records || [];
+  const mine = mineProjectIdSet(user, projects, workitems);
+  ['payments', 'expenses', 'milestones', 'journal'].forEach(function(key) {
+    if (!payload[key] || !Array.isArray(payload[key].records)) return;
+    payload[key].records = payload[key].records.filter(function(rec) {
+      const ids = projectIdsFromFields(key, rec.fields);
+      if (!ids.length) {
+        if (key === 'journal') return userMatchesPersonField(user, rec.fields && rec.fields['回報人']);
+        return false;
+      }
+      return ids.some(function(id) { return mine[id]; });
+    });
+  });
+  return payload;
+}
+
 function isProjectStructureTable(table) {
   return table === 'projects' || table === 'workitems';
 }
@@ -10892,10 +11021,12 @@ export default async function handler(req, res) {
           }));
           const payload = { ok: true, ts: Date.now() };
           uniq.forEach(function(key, i) { payload[key] = parts[i]; });
+          await filterPayloadForPm(req, payload);
           return res.status(200).json(payload);
         }
       }
       const payload = await fetchBootstrapPayload();
+      await filterPayloadForPm(req, payload);
       return res.status(200).json(payload);
     }
 
@@ -10911,6 +11042,7 @@ export default async function handler(req, res) {
       }));
       const payload = { ok: true, ts: Date.now() };
       uniq.forEach(function(key, i) { payload[key] = parts[i]; });
+      await filterPayloadForPm(req, payload);
       return res.status(200).json(payload);
     }
 
@@ -12105,6 +12237,8 @@ export default async function handler(req, res) {
       }
       const applicantHint = extractApplicantOpenIdHint(req.body);
       const cleanBody = stripAuthFromBody(req.body || {});
+      const writeGate = await assertPmCanWrite(req, table, '', cleanBody);
+      if (!writeGate.ok) return res.status(writeGate.status).json({ error: writeGate.error });
       if (table === 'payments') {
         try {
           const result = await createPaymentInBothBases(tenantToken, userAccessToken, cleanBody, applicantHint);
@@ -12165,6 +12299,8 @@ export default async function handler(req, res) {
       const tableAppToken = appTokenForTable(table);
       const tid = tableIdFor(table);
       const cleanBody = stripAuthFromBody(req.body || {});
+      const writeGate = await assertPmCanWrite(req, table, recordId, cleanBody);
+      if (!writeGate.ok) return res.status(writeGate.status).json({ error: writeGate.error });
       if (table === 'payments') delete cleanBody['申請日期'];
       if (table === 'milestones') await ensureMilestoneTableFields(tenantToken);
       if (table === 'expenses') await ensureXimoExpenseAccSourceFields(tenantToken);
@@ -12224,6 +12360,8 @@ export default async function handler(req, res) {
         const designGate = await requireAdminUser(req, '設計任務要先由 PM 申請，主管核准後才會刪除');
         if (!designGate.ok) return res.status(designGate.status).json({ error: designGate.error });
       }
+      const delGate = await assertPmCanWrite(req, table, recordId, {});
+      if (!delGate.ok) return res.status(delGate.status).json({ error: delGate.error });
       const tableAppToken = appTokenForTable(table);
       if (table === 'tasks') {
         try {
