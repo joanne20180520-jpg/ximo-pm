@@ -1593,6 +1593,16 @@ button.btn-loading::after{content:'…';margin-left:2px}
 </style>
 </head>
 <body>
+<script>
+(function(){
+  try {
+    if (!window.matchMedia || !window.matchMedia('(max-width:860px)').matches) return;
+    var q = String(location.search || '') + String(location.hash || '');
+    if (/[?&#](page|tab|task|taskId|design|designId|des|milestone|milestoneId|ms)=/i.test(q)) return;
+    document.body.classList.add('m-sheet-lp');
+  } catch (e) {}
+})();
+</script>
 
 <div id="auth-gate" class="auth-gate">
   <div class="auth-gate-card">
@@ -22830,6 +22840,7 @@ function bootApp() {
   captureDeepLinkFromUrl();
   initTaskGroupMode();
   initPullToRefresh();
+  openMobileHomeIfNeeded();
   runAuthGate();
 }
 function initPullToRefresh() {
