@@ -2687,6 +2687,16 @@ function closeMobileSheet(){
   var bd=document.getElementById('m-sheet-backdrop');
   if(bd) bd.classList.remove('open');
 }
+function openMobileHomeIfNeeded(){
+  if (!isMobileLayout()) return;
+  if (document.body.classList.contains('role-designer')) return;
+  var active = document.querySelector('.page.active');
+  if (!active || active.id !== 'pg-s') return;
+  try {
+    if (sessionStorage.getItem(DEEP_LINK_TASK_KEY) || sessionStorage.getItem(DEEP_LINK_DESIGN_KEY) || sessionStorage.getItem(DEEP_LINK_MILESTONE_KEY)) return;
+  } catch (e) {}
+  openMobileSheet('lp');
+}
 function syncRightTogglePos(){
   var btn=document.getElementById('tr');
   if(!btn) return;
@@ -6533,15 +6543,18 @@ function applyAuthorizedSession(result, opts) {
     Promise.resolve(loadData()).then(function() {
       reconcileCurrentUserRoleFromMembers();
       applyDeepLinkPage();
+      openMobileHomeIfNeeded();
     }).catch(function() {
       reconcileCurrentUserRoleFromMembers();
       applyDeepLinkPage();
+      openMobileHomeIfNeeded();
     });
   } else if (!opts.silent) {
     updateTodoLoginLabel();
     renderTeamPanel();
     reconcileCurrentUserRoleFromMembers();
     applyDeepLinkPage();
+    openMobileHomeIfNeeded();
   }
   initPayFormDefaults();
   applyLoginUserToForms();
@@ -6695,6 +6708,7 @@ var currentTaskId = null;
 var journalViewDate = new Date(); journalViewDate.setHours(0,0,0,0);
 var journalViewMode = 'day'; // 'day' | 'block'
 var dailyLogDate = new Date(); dailyLogDate.setHours(0,0,0,0);
+var DAILY_LOG_MINE_PROJ = '__mine__';
 var dailyLogProjFilter = '';
 var dailyLogPersonFilter = '';
 var dailyLogOpenWi = {};
@@ -14363,6 +14377,11 @@ function dailyLogItemMatchesPerson(it, personName) {
   return namesMatch(it.assignee || '', personName);
 }
 
+function dailyLogProjectIsMine(projName) {
+  var rec = projectByJournalName(projName);
+  return !!(rec && projectOwnedByLoginUser(rec));
+}
+
 function getDailyLogJournalItemIds(dayStart, author) {
   var taskIds = {};
   var designIds = {};
@@ -14382,7 +14401,14 @@ function getDailyLogVisibleItems() {
   var items = getDailyLogAllItems();
   var author = document.getElementById('dl-author') ? document.getElementById('dl-author').value : '';
   var journalIds = getDailyLogJournalItemIds(dailyLogDate.getTime(), author);
-  if (dailyLogProjFilter) {
+  if (dailyLogProjFilter === DAILY_LOG_MINE_PROJ) {
+    items = items.filter(function(it) {
+      if (dailyLogProjectIsMine(it.projName)) return true;
+      if (dailyLogItemHasDraftSelection(it)) return true;
+      if (it.kind === 'design') return !!journalIds.designIds[it.id];
+      return !!journalIds.taskIds[it.id];
+    });
+  } else if (dailyLogProjFilter) {
     items = items.filter(function(it) {
       if (it.projName === dailyLogProjFilter) return true;
       if (dailyLogItemHasDraftSelection(it)) return true;
@@ -14498,7 +14524,15 @@ function renderDailyLogPersonFilter(items) {
     if (n && people.indexOf(n) < 0) people.push(n);
   });
   people.sort(function(a, b) { return a.localeCompare(b, 'zh-Hant'); });
-  if (dailyLogPersonFilter && people.indexOf(dailyLogPersonFilter) < 0) dailyLogPersonFilter = '';
+  var wanted = dailyLogPersonFilter;
+  var matched = '';
+  if (wanted) {
+    for (var i = 0; i < people.length; i++) {
+      if (people[i] === wanted || namesMatch(people[i], wanted)) { matched = people[i]; break; }
+    }
+  }
+  if (matched) dailyLogPersonFilter = matched;
+  else if (wanted) people.unshift(wanted);
   var html = '<option value="">全部負責人</option>';
   people.forEach(function(name) {
     html += '<option value="' + escAttr(name) + '"' + (dailyLogPersonFilter === name ? ' selected' : '') + '>' + escHtml(name) + '</option>';
@@ -14547,8 +14581,9 @@ function renderDailyLogProjFilter(items) {
     if (projs.indexOf(name) < 0) projs.push(name);
   });
   projs.sort(function(a, b) { return a.localeCompare(b, 'zh-Hant'); });
-  if (dailyLogProjFilter && projs.indexOf(dailyLogProjFilter) < 0) dailyLogProjFilter = '';
-  var html = '<option value="">全部標案</option>';
+  if (dailyLogProjFilter && dailyLogProjFilter !== DAILY_LOG_MINE_PROJ && projs.indexOf(dailyLogProjFilter) < 0) dailyLogProjFilter = '';
+  var html = '<option value="' + DAILY_LOG_MINE_PROJ + '"' + (dailyLogProjFilter === DAILY_LOG_MINE_PROJ ? ' selected' : '') + '>我的標案</option>';
+  html += '<option value=""' + (!dailyLogProjFilter ? ' selected' : '') + '>全部標案</option>';
   projs.forEach(function(proj) {
     html += '<option value="' + escAttr(proj) + '"' + (dailyLogProjFilter === proj ? ' selected' : '') + '>' + escHtml(proj) + '</option>';
   });
@@ -14826,7 +14861,7 @@ function refreshDailyLogContent() {
 function openDailyLog(preselectId, preselectKind) {
   dailyLogDate = new Date();
   dailyLogDate.setHours(0, 0, 0, 0);
-  dailyLogProjFilter = '';
+  dailyLogProjFilter = DAILY_LOG_MINE_PROJ;
   dailyLogPersonFilter = '';
   dailyLogOpenWi = {};
   dailyLogDoneGroupOpen = {};
