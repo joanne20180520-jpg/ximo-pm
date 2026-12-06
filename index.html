@@ -9053,6 +9053,8 @@ function renderTaskRow(t, opts) {
   var metaParts = [];
   metaParts.push(t.dueTs ? formatTodoDueDate(t.dueTs) : '未排日期');
   if (t.wiName && t.wiName !== '未分類') metaParts.push(t.wiName);
+  var photoN = taskRec ? normalizeTaskAttachments(taskRec.fields && taskRec.fields['附件']).length : 0;
+  if (photoN) metaParts.push(photoN + ' 張照片');
   html += '<div class="ti-meta">' + escHtml(metaParts.join(' · ')) + '</div>';
   if (t.desc) {
     html += '<div class="tdesc" title="' + escAttr(t.desc) + '">' + escHtml(t.desc) + '</div>';
@@ -13113,7 +13115,12 @@ function syncQuickPhotoFab() {
   fab.hidden = !show;
   if (!badge) return;
   countMyPhotoInbox().then(function(rows) {
-    var n = quickPhotoBatch.length + rows.length;
+    var inInbox = {};
+    (rows || []).forEach(function(row) { if (row && row.id) inInbox[row.id] = 1; });
+    var onlyBatch = quickPhotoBatch.filter(function(item) {
+      return item && (!item.inboxId || !inInbox[item.inboxId]);
+    }).length;
+    var n = onlyBatch + (rows || []).length;
     badge.hidden = !show || !n;
     badge.textContent = n ? (n + ' 張待歸類') : '';
   });
@@ -13190,20 +13197,33 @@ function openQuickPhotoInbox() {
     if (quickPhotoBatch.length) openQuickPhotoSheet();
   });
 }
+function snapshotPhotoFile(file) {
+  if (!file) return Promise.resolve(file);
+  var name = file.name || '照片.jpg';
+  var type = file.type || 'image/jpeg';
+  if (!file.arrayBuffer) return Promise.resolve(file);
+  return file.arrayBuffer().then(function(buf) {
+    return new File([buf], name, { type: type, lastModified: Date.now() });
+  }).catch(function() { return file; });
+}
 function onQuickPhotoPicked(input) {
   var files = input && input.files ? Array.prototype.slice.call(input.files) : [];
-  if (input) input.value = '';
   if (!files.length) return;
-  files.forEach(function(file, i) {
-    var previewUrl = '';
-    try { previewUrl = URL.createObjectURL(file); } catch (e) {}
-    quickPhotoBatch.push({
-      id: 'qp-' + Date.now() + '-' + i + '-' + quickPhotoBatch.length,
-      file: file,
-      previewUrl: previewUrl
+  var pending = files.map(snapshotPhotoFile);
+  if (input) input.value = '';
+  Promise.all(pending).then(function(owned) {
+    owned.forEach(function(file, i) {
+      if (!file) return;
+      var previewUrl = '';
+      try { previewUrl = URL.createObjectURL(file); } catch (e) {}
+      quickPhotoBatch.push({
+        id: 'qp-' + Date.now() + '-' + i + '-' + quickPhotoBatch.length,
+        file: file,
+        previewUrl: previewUrl
+      });
     });
+    openQuickPhotoSheet();
   });
-  openQuickPhotoSheet();
 }
 function openQuickPhotoSheet() {
   var sheet = document.getElementById('qp-sheet');
@@ -13351,6 +13371,38 @@ function renderQuickPhotoSheet() {
   }
   renderQuickPhotoCandidates();
 }
+function uploadPhotoItems(items) {
+  var uploaded = [];
+  var chain = Promise.resolve();
+  (items || []).forEach(function(item) {
+    chain = chain.then(function() {
+      if (!item || !item.file) throw new Error('照片讀不到，請再拍一次');
+      return uploadPhotoFile(item.file).then(function(photo) { uploaded.push(photo); });
+    });
+  });
+  return chain.then(function() { return uploaded; });
+}
+function releaseQuickPhotoItems(items) {
+  var ids = {};
+  var inboxIds = [];
+  (items || []).forEach(function(item) {
+    if (!item) return;
+    if (item.id) ids[item.id] = 1;
+    if (item.inboxId) inboxIds.push(item.inboxId);
+    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+  });
+  quickPhotoBatch = quickPhotoBatch.filter(function(item) { return !item || !ids[item.id]; });
+  closeQuickPhotoSheet();
+  return deleteInboxPhotos(inboxIds).then(function() { syncQuickPhotoFab(); });
+}
+function rememberTaskAttachments(taskId, uploaded) {
+  var rec = tasksData.find(function(t) { return t.record_id === taskId; });
+  if (!rec) return;
+  rec.fields['附件'] = (uploaded || []).map(function(a) {
+    return { file_token: a.file_token, name: a.name || '照片', size: a.size || 0 };
+  });
+  commitLocalTable('tasks');
+}
 function uploadPhotoFile(file) {
   var photoName = nextPhotoFileName();
   return prepareUploadFile(file).catch(function() {
@@ -13435,7 +13487,9 @@ function openNewTaskForQuickPhotos() {
     note.textContent = '儲存後，這 ' + quickPhotoBatch.length + ' 張照片會附在這個新任務上';
   }
 }
+var quickPhotoCreateBusy = false;
 function closeNewTaskPopup() {
+  if (quickPhotoCreateBusy) return;
   var reopen = quickPhotoAttachOnCreate;
   quickPhotoAttachOnCreate = false;
   hideNewTaskPhotoNote();
@@ -13514,11 +13568,11 @@ function commitQuickPhotos(taskId, fileList, opts) {
       closeQuickPhotoSheet();
       quickPhotoBusy = false;
       var doneIds = items.filter(function(item) { return item.inboxId && failed.indexOf(item) < 0; }).map(function(item) { return item.inboxId; });
-      deleteInboxPhotos(doneIds);
+      var badgeAfter = function() { syncQuickPhotoFab(); };
       if (failed.length) {
-        savePhotosToInbox(failed).then(function() { syncQuickPhotoFab(); });
-      } else syncQuickPhotoFab();
-      return ensureTaskInTodayJournal(taskId);
+        savePhotosToInbox(failed).then(function() { return deleteInboxPhotos(doneIds); }).then(badgeAfter);
+      } else deleteInboxPhotos(doneIds).then(badgeAfter);
+      ensureTaskInTodayJournal(taskId).catch(function() {});
     });
   }).catch(function(err) {
     quickPhotoBusy = false;
@@ -22724,8 +22778,6 @@ function saveTask() {
   if (!name) { alert('請填寫任務名稱'); return; }
   if (!wiId) { alert('請選擇工作項目'); return; }
   var photoItems = (quickPhotoAttachOnCreate && quickPhotoBatch.length) ? quickPhotoBatch.slice() : null;
-  quickPhotoAttachOnCreate = false;
-  hideNewTaskPhotoNote();
 
   var fields = {
     '任務名稱': name,
@@ -22739,26 +22791,50 @@ function saveTask() {
   var person = larkPerson(assignee);
   if (person) fields['負責人'] = person;
 
-  cl('pp-task');
-  document.getElementById('nt-name').value = '';
-  var ntDesc = document.getElementById('nt-desc');
-  if (ntDesc) ntDesc.value = '';
-  optimisticCreate('tasks', fields, { failMsg: '新增失敗', skipSync: !!photoItems }).then(function(res) {
-    if (!photoItems || !photoItems.length) return;
-    var id = extractClientRecordId(res);
-    if (!id || isTempRecordId(id)) {
-      quickPhotoBatch = photoItems;
-      openQuickPhotoSheet();
-      alert('任務已建立，但還沒拿到編號，照片先留在這裡');
-      return;
-    }
+  function finishNewTaskForm() {
+    quickPhotoAttachOnCreate = false;
+    quickPhotoCreateBusy = false;
+    hideNewTaskPhotoNote();
+    cl('pp-task');
+    document.getElementById('nt-name').value = '';
+    var ntDesc = document.getElementById('nt-desc');
+    if (ntDesc) ntDesc.value = '';
+    var btn = document.querySelector('#pp-task .ppf .bpri');
+    if (btn) { btn.disabled = false; btn.textContent = '新增'; }
+  }
+  function createTaskRecord() {
+    return optimisticCreate('tasks', fields, { failMsg: '新增失敗', skipSync: !!photoItems }).then(function(res) {
+      var id = extractClientRecordId(res);
+      if (photoItems && photoItems.length && id && !isTempRecordId(id) && fields['附件']) {
+        rememberTaskAttachments(id, fields['附件']);
+      }
+      finishNewTaskForm();
+      if (id && !isTempRecordId(id)) ensureTaskInTodayJournal(id).catch(function() {});
+      return id;
+    });
+  }
+  if (!photoItems || !photoItems.length) {
+    createTaskRecord();
+    return;
+  }
+  var btn = document.querySelector('#pp-task .ppf .bpri');
+  if (btn) { btn.disabled = true; btn.textContent = '照片上傳中…'; }
+  quickPhotoCreateBusy = true;
+  var uploadedOk = false;
+  uploadPhotoItems(photoItems).then(function(uploaded) {
+    uploadedOk = true;
+    fields['附件'] = uploaded.map(function(p) { return { file_token: p.file_token, name: p.name, size: p.size }; });
+    return createTaskRecord().then(function() {
+      return releaseQuickPhotoItems(photoItems);
+    }).then(function() {
+      showUndoToast('已把 ' + uploaded.length + ' 張照片附在「' + name + '」');
+    });
+  }).catch(function(err) {
+    quickPhotoCreateBusy = false;
+    quickPhotoAttachOnCreate = true;
     quickPhotoBatch = photoItems;
-    commitQuickPhotos(id, null, { skipPerm: true });
-  }).catch(function() {
-    if (photoItems && photoItems.length) {
-      quickPhotoBatch = photoItems;
-      openQuickPhotoSheet();
-    }
+    if (btn) { btn.disabled = false; btn.textContent = '新增'; }
+    if (!uploadedOk) alert('照片沒有附上：' + ((err && err.message) || '請再按一次新增'));
   });
 }
 
