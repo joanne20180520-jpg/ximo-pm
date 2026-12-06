@@ -135,7 +135,7 @@ body.manual-open #tr{right:calc(8px + var(--rw) + min(440px,46vw))}
 .proj-picker-item input{flex-shrink:0;margin:0}
 .proj-picker-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .pl-cards{flex:1;min-height:0;overflow-y:auto}
-.td-cam-btn{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 8px;padding:12px 14px;border:none;border-radius:var(--rs);background:#1a4a7a;color:#fff;font-size:18px;font-weight:700;font-family:inherit;cursor:pointer;line-height:1.2}
+.td-cam-btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0 0 8px;padding:0;border:none;border-radius:10px;background:#1a4a7a;color:#fff;cursor:pointer}
 .td-cam-btn svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .td-cam-btn input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:18px;cursor:pointer}
 .td-cam-btn.is-busy{opacity:.55;pointer-events:none}
@@ -445,7 +445,8 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .j-date-block{padding:4px 10px;border:1px solid var(--border);border-radius:var(--rs);background:var(--sf2);font-size:13px;cursor:pointer;font-weight:600;color:var(--t2)}
 .j-date-block:hover{border-color:var(--j-stuck);color:var(--j-stuck)}
 .j-date-block.active{background:var(--j-stuck);color:#fff;border-color:var(--j-stuck)}
-.fab-camera{position:fixed;right:16px;bottom:18px;z-index:80;width:58px;height:58px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;box-shadow:0 6px 16px rgba(0,0,0,.18);cursor:pointer}
+.fab-camera{position:fixed;right:16px;bottom:18px;z-index:80;width:58px;height:58px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(0,0,0,.18);cursor:pointer}
+.fab-camera svg{width:28px;height:28px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .fab-camera[hidden],.fab-camera-badge[hidden],.qp-sheet[hidden]{display:none !important}
 .fab-camera input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:18px}
 .fab-camera-badge{position:fixed;right:16px;bottom:84px;z-index:80;min-width:58px;height:32px;padding:0 10px;border:0;border-radius:16px;background:#111;color:#fff;font-size:14px;font-weight:700}
@@ -455,7 +456,10 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .qp-thumbs{display:flex;gap:8px;overflow:auto;padding-bottom:8px}
 .qp-thumb{position:relative;width:64px;height:64px;flex:0 0 64px}
 .qp-thumb img{width:64px;height:64px;object-fit:cover;border-radius:8px}
-.qp-thumb button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border:0;border-radius:50%;background:#111;color:#fff;font-size:14px}
+.qp-thumb button{position:absolute;top:-6px;right:-6px;z-index:2;width:22px;height:22px;border:0;border-radius:50%;background:#111;color:#fff;font-size:14px;line-height:22px;padding:0;cursor:pointer}
+.attach-thumb-wrap{position:relative;flex:0 0 auto;width:72px;height:72px}
+.attach-thumb-wrap .attach-thumb,.attach-thumb-wrap .j-photo-thumb{width:72px;height:72px}
+.attach-thumb-wrap .attach-item-remove{position:absolute;top:-6px;right:-6px;z-index:2;width:22px;height:22px;border-radius:50%;background:#111;color:#fff;font-size:14px;line-height:22px;text-align:center}
 .qp-again{display:inline-flex;position:relative;margin:4px 0 10px;padding:6px 12px;border:1px dashed var(--border);border-radius:8px;font-size:14px}
 .qp-again input{position:absolute;inset:0;opacity:0;font-size:18px}
 .qp-title{font-size:15px;font-weight:700;margin:6px 0}
@@ -2086,9 +2090,8 @@ button.btn-loading::after{content:'…';margin-left:2px}
   <div class="fg"><label>進度狀態</label><select id="td-status"></select></div>
   <div class="fg">
     <label>附件</label>
-    <label class="td-cam-btn" id="td-cam-btn" onclick="event.stopPropagation()">
+    <label class="td-cam-btn" id="td-cam-btn" aria-label="拍照" title="拍照" onclick="event.stopPropagation()">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7.5L9.6 6h4.8l1.1 1.5H19a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1h3.5z"/><circle cx="12" cy="13" r="3.2"/></svg>
-      拍照
       <input type="file" id="td-cam-file" accept="image/*" capture="environment" onchange="onTaskDetailCameraChange(this)">
     </label>
     <div id="td-attach-list"></div>
@@ -2406,7 +2409,8 @@ button.btn-loading::after{content:'…';margin-left:2px}
   <span id="undo-toast-msg">已刪除（5 秒內可復原）</span>
   <button class="undo-btn" onclick="undoLast()">↩ 復原</button>
 </div>
-<label class="fab-camera" id="fab-camera" hidden>拍照
+<label class="fab-camera" id="fab-camera" hidden aria-label="拍照" title="拍照">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7.5L9.6 6h4.8l1.1 1.5H19a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1h3.5z"/><circle cx="12" cy="13" r="3.2"/></svg>
   <input id="fab-cam-file" type="file" accept="image/*" capture="environment" onchange="onQuickPhotoPicked(this)">
 </label>
 <button type="button" class="fab-camera-badge" id="fab-camera-badge" hidden onclick="openQuickPhotoInbox()"></button>
@@ -12756,10 +12760,13 @@ function renderTaskAttachList() {
     var dlBtn = item.file_token
       ? '<button type="button" class="attach-item-link" onclick="event.stopPropagation();downloadTaskAttachment(\'' + escAttr(item.file_token) + '\')">下載</button>'
       : '';
-    var rmBtn = (isPMRole() && !item.uploading)
-      ? '<button type="button" class="attach-item-remove" title="移除" onclick="event.stopPropagation();removeTaskAttachment(' + idx + ')">×</button>'
+    var rmBtn = isPMRole()
+      ? '<button type="button" class="attach-item-remove" title="移除照片" onclick="event.stopPropagation();removeTaskAttachment(' + idx + ')">×</button>'
       : '';
-    html += '<div class="attach-item">' + thumb + '<span class="attach-item-name">' + name + '</span>' + dlBtn + rmBtn + '</div>';
+    var thumbWrap = thumb
+      ? '<span class="attach-thumb-wrap">' + thumb + rmBtn + '</span>'
+      : '';
+    html += '<div class="attach-item">' + thumbWrap + '<span class="attach-item-name">' + name + '</span>' + dlBtn + (thumb ? '' : rmBtn) + '</div>';
   });
   listEl.innerHTML = html;
   observeJournalPhotos(listEl);
@@ -13287,7 +13294,7 @@ function renderQuickPhotoSheet() {
   if (thumbs) {
     thumbs.innerHTML = quickPhotoBatch.map(function(item) {
       return '<div class="qp-thumb"><img src="' + escAttr(item.previewUrl) + '" alt="">'
-        + '<button type="button" onclick="removeQuickPhotoItem(\'' + item.id + '\')">×</button></div>';
+        + '<button type="button" aria-label="移除照片" onclick="event.stopPropagation();removeQuickPhotoItem(\'' + item.id + '\')">×</button></div>';
     }).join('');
   }
   renderQuickPhotoCandidates();
@@ -13383,6 +13390,9 @@ function commitQuickPhotos(taskId, fileList) {
   items.forEach(function(item) {
     chain = chain.then(function() {
       return uploadPhotoFile(item.file).then(function(photo) {
+        if (item.placeholder && item.placeholder.cancelled) {
+          return mergeTaskAttachmentsAndSave(taskId, [], [photo.file_token]);
+        }
         photo.previewUrl = item.previewUrl || '';
         ok.push(photo);
         var list = taskPendingAttachments[taskId] || [];
@@ -13451,9 +13461,26 @@ function uploadTaskAttachment(file) {
 }
 function removeTaskAttachment(index) {
   if (!currentTaskId || !taskPendingAttachments[currentTaskId]) return;
-  taskPendingAttachments[currentTaskId].splice(index, 1);
-  taskAttachDirty[currentTaskId] = true;
+  var taskId = currentTaskId;
+  var list = taskPendingAttachments[taskId];
+  var item = list[index];
+  if (!item) return;
+  list.splice(index, 1);
+  item.cancelled = true;
   renderTaskAttachList();
+  if (!item.file_token) return;
+  mergeTaskAttachmentsAndSave(taskId, [], [item.file_token]).then(function() {
+    if (currentTaskId === taskId) renderTaskAttachList();
+    var journal = document.getElementById('pg-journal');
+    if (journal && journal.classList.contains('active')) renderJournalPage();
+  }).catch(function(err) {
+    item.cancelled = false;
+    var back = taskPendingAttachments[taskId] || [];
+    back.splice(Math.min(index, back.length), 0, item);
+    taskPendingAttachments[taskId] = back;
+    if (currentTaskId === taskId) renderTaskAttachList();
+    alert('移除照片失敗：' + (err.message || '請稍後再試'));
+  });
 }
 function downloadTaskAttachment(fileToken) {
   if (!fileToken) return;
