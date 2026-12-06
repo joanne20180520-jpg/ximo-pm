@@ -5912,19 +5912,7 @@ var taskPendingAttachments = {};
 var projectSelectNeedsDefault = false;
 
 (function initSelectedProjects() {
-  try {
-    var raw = localStorage.getItem(PROJECT_SELECT_STORAGE_KEY);
-    if (raw === null) {
-      projectSelectNeedsDefault = true;
-      return;
-    }
-    var saved = JSON.parse(raw || '[]');
-    if (Array.isArray(saved)) {
-      saved.forEach(function(id) {
-        if (id) selectedProjectIds.add(String(id));
-      });
-    }
-  } catch (e) {}
+  projectSelectNeedsDefault = true;
 })();
 
 var projectsData = [];
@@ -8666,20 +8654,39 @@ function pruneSelectedProjects() {
   });
   if (changed) saveSelectedProjects();
 }
+function projectOwnedByLoginUser(rec) {
+  if (!rec || !rec.fields || isProjectArchived(rec)) return false;
+  if (personFieldIsMe(rec.fields['主PM'])) return true;
+  var wis = typeof getWorkitemsForProject === 'function' ? getWorkitemsForProject(rec) : [];
+  for (var i = 0; i < wis.length; i++) {
+    var wf = wis[i].fields || {};
+    if (personFieldIsMe(wf['負責夥伴']) || personFieldIsMe(wf['執行夥伴'])) return true;
+  }
+  var projName = rec.fields['標案名稱'] || '';
+  for (var j = 0; j < tasksData.length; j++) {
+    var assignee = tasksData[j].fields && tasksData[j].fields['負責人'];
+    if (!isTaskAssignedToMe(assignee)) continue;
+    var ctx = getTaskContext(tasksData[j].record_id);
+    if (ctx && projName && ctx.projName === projName) return true;
+  }
+  return false;
+}
 function ensureDefaultProjectSelection() {
-  if (!projectSelectNeedsDefault || selectedProjectIds.size || !projectsData.length) return;
+  if (!projectSelectNeedsDefault || !projectsData.length) return;
+  var keep = [];
+  selectedProjectIds.forEach(function(id) { keep.push(id); });
+  selectedProjectIds.clear();
   projectsData.forEach(function(rec) {
-    if (projectInMyScope(rec)) selectedProjectIds.add(rec.record_id);
+    if (projectOwnedByLoginUser(rec)) selectedProjectIds.add(rec.record_id);
   });
   if (!selectedProjectIds.size) {
     projectsData.forEach(function(rec) {
       if (isProjectVisible(rec)) selectedProjectIds.add(rec.record_id);
     });
   }
-  if (selectedProjectIds.size) {
-    projectSelectNeedsDefault = false;
-    saveSelectedProjects();
-  }
+  keep.forEach(function(id) { selectedProjectIds.add(id); });
+  projectSelectNeedsDefault = false;
+  saveSelectedProjects();
 }
 function isProjectSelected(rec) {
   if (!selectedProjectIds.size) return false;
@@ -8850,9 +8857,7 @@ function buildProjectPickerDropdownHTML(rootId) {
     + '<span>' + escHtml(btnLabel) + '</span><span style="font-size:9px;opacity:.7">' + (projectPickerOpen ? '▲' : '▼') + '</span></button>'
     + '<div class="proj-picker-panel' + panelHidden + '" onclick="event.stopPropagation()">'
     + '<div class="proj-picker-search"><input type="text" placeholder="搜尋標案…" value="' + escAttr(searchVal) + '" oninput="onProjectPickerSearch(this.value)"></div>'
-    + '<div class="proj-picker-actions"><button type="button" onclick="selectMyProjects()">只看我的</button><button type="button" onclick="selectAllVisibleProjects()">全選</button><button type="button" onclick="clearProjectSelection()">清除</button>'
-    + (isAdminRole() ? '<button type="button" onclick="showProjectsMissingPm()">未指定主PM</button>' : '')
-    + '</div>'
+    + '<div class="proj-picker-actions"><button type="button" onclick="selectAllVisibleProjects()">全選</button><button type="button" onclick="clearProjectSelection()">清除</button></div>'
     + '<div class="proj-picker-list">' + (listHTML || '<div style="padding:8px 10px;color:var(--t3);font-size:11px">無符合的標案</div>')
     + (pickerIdx ? '<div style="padding:4px 10px 6px;font-size:10px;color:var(--t3);border-top:1px solid var(--border)">共 ' + pickerIdx + ' 個標案可選</div>' : '')
     + '</div>'
