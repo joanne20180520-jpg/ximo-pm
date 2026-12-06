@@ -10095,13 +10095,15 @@ function renderGanttFromData() {
       var wiName = wf['工作項目名稱'] || '';
       var wiStart = contractStart;
       var wiEnd = parseTs(wf['截止日']) || contractEnd;
-      var weightStr = formatWeightProgress(wf, wiId);
       var wiPct = getWiProgressNum(wf, wiId);
+      var wiWeight = parseWeightNum(wf);
       var wiDone = wiPct != null && wiPct >= 100;
-      var metaStr = '';
-      if (wiStart && wiEnd) metaStr = fmt(wiStart.getTime()) + '–' + fmt(wiEnd.getTime());
-      else if (wiEnd) metaStr = fmt(wiEnd.getTime());
-      if (weightStr) metaStr = metaStr ? (metaStr + ' · ' + weightStr) : weightStr;
+      var metaBits = [];
+      if (wiStart && wiEnd) metaBits.push(fmt(wiStart.getTime()) + '–' + fmt(wiEnd.getTime()));
+      else if (wiEnd) metaBits.push(fmt(wiEnd.getTime()));
+      if (wiPct != null) metaBits.push(wiPct + '%');
+      if (wiWeight != null && wiWeight > 0) metaBits.push('權重 ' + wiWeight + '%');
+      var metaStr = metaBits.join(' · ');
 
       var relTasks = tasksByWi[wiId] || [];
       var bars = [];
