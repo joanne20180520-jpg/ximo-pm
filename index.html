@@ -135,10 +135,12 @@ body.manual-open #tr{right:calc(8px + var(--rw) + min(440px,46vw))}
 .proj-picker-item input{flex-shrink:0;margin:0}
 .proj-picker-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .pl-cards{flex:1;min-height:0;overflow-y:auto}
-.td-cam-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 8px;padding:12px 14px;border:none;border-radius:var(--rs);background:#1a4a7a;color:#fff;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer;line-height:1.2}
+.td-cam-btn{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 8px;padding:12px 14px;border:none;border-radius:var(--rs);background:#1a4a7a;color:#fff;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer;line-height:1.2}
 .td-cam-btn svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.td-cam-btn input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
 .td-cam-btn.is-busy{opacity:.55;pointer-events:none}
 .td-cam-btn.is-done{background:#2e7d32}
+.attach-thumb{width:72px;height:72px;object-fit:cover;border-radius:6px;flex-shrink:0;background:#eee}
 .attach-dropzone{border:2px dashed var(--border);border-radius:var(--rs);padding:14px 10px;text-align:center;font-size:11px;color:var(--t3);cursor:pointer;transition:border-color .15s,background .15s}
 .attach-dropzone:hover,.attach-dropzone.dragover{border-color:#0891b2;background:#f0fdfa;color:var(--t2)}
 .attach-dropzone.is-uploading{opacity:.7;pointer-events:none;cursor:wait}
@@ -215,12 +217,12 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .tdesc{font-size:11px;font-weight:normal !important;margin-top:3px;line-height:1.4;padding-right:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t2)}
 .ti-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
 .ti-assignee{font-size:11px;color:var(--t3);line-height:1.2;margin-left:auto;flex-shrink:0}
-.ti-cam{flex:0 0 auto;width:32px;height:32px;margin-left:6px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--t2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.ti-cam{position:relative;overflow:hidden;flex:0 0 auto;width:32px;height:32px;margin-left:6px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--t2);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
 .ti-cam svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ti-cam input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
 .ti-cam:hover{border-color:var(--accent);color:var(--accent)}
 .ti-cam.is-busy{opacity:.45;pointer-events:none}
 .ti-cam.is-done{border-color:#2e7d32;color:#2e7d32}
-#task-cam-input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 .ti-status{font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px;flex-shrink:0;white-space:nowrap;line-height:1.4}
 .ti-status.pending{background:#f0f0f0;color:#888}
 .ti-status.doing{background:#e8f5e9;color:#2e7d32}
@@ -1620,8 +1622,6 @@ button.btn-loading::after{content:'…';margin-left:2px}
   </div>
 </div>
 
-<input type="file" id="task-cam-input" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true" onchange="onTaskCameraSelect(this.files)">
-
 <!-- 確認對話框（掛在 body 上，才會相對整個視窗置中） -->
 <div id="confirm-overlay" class="confirm-overlay" style="display:none">
   <div class="confirm-box">
@@ -2046,15 +2046,16 @@ button.btn-loading::after{content:'…';margin-left:2px}
   <div class="fg"><label>進度狀態</label><select id="td-status"></select></div>
   <div class="fg">
     <label>附件</label>
-    <button type="button" class="td-cam-btn" id="td-cam-btn" onclick="openTaskDetailCamera(event)">
+    <label class="td-cam-btn" id="td-cam-btn" onclick="event.stopPropagation()">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7.5L9.6 6h4.8l1.1 1.5H19a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1h3.5z"/><circle cx="12" cy="13" r="3.2"/></svg>
       拍照
-    </button>
+      <input type="file" id="td-cam-file" accept="image/*" capture="environment" onchange="onTaskDetailCameraChange(this)">
+    </label>
+    <div id="td-attach-list"></div>
     <div class="attach-dropzone" id="td-attach-zone" onclick="if(event.target.id!=='td-attach-file')document.getElementById('td-attach-file').click()" ondragover="onTaskAttachDragOver(event)" ondragleave="onTaskAttachDragLeave(event)" ondrop="onTaskAttachDrop(event)">
       <input type="file" id="td-attach-file" multiple style="display:none" onchange="onTaskAttachSelect(this.files)">
       <span>點此上傳，或拖曳檔案到這裡</span>
     </div>
-    <div id="td-attach-list"></div>
   </div>
   <button class="bads" style="margin-top:4px" onclick="openNewTaskFromContext()">＋ 建立新任務</button>
 </div><div class="ppf"><button class="bcan bdel-action" id="td-del-btn" onclick="deleteTaskFromDetail()">刪除此任務</button><button class="bcan" onclick="cl('pp-td')">取消</button><button class="bpri btn-report" id="td-confirm-btn" onclick="confirmTaskReport()">確認儲存</button></div></div></div>
@@ -5927,6 +5928,7 @@ function applyDetailPopupPermissions(popupId) {
   var popup = document.getElementById(popupId);
   if (!popup) return;
   popup.querySelectorAll('input, select, textarea').forEach(function(el) {
+    if (el.id === 'td-cam-file' || (el.closest && el.closest('.td-cam-btn'))) return;
     el.disabled = !pm;
   });
   popup.querySelectorAll('.btn-report, .bads').forEach(function(el) {
@@ -8784,9 +8786,10 @@ function renderTaskRow(t, opts) {
     html += '<span class="ti-assignee">' + escHtml(t.assigneeShort || shortPersonLabel(t.assignee)) + '</span>';
   }
   if (isPMRole()) {
-    html += '<button type="button" class="ti-cam" data-task="' + escAttr(t.id) + '" title="拍照加到這個任務" aria-label="拍照" onclick="openTaskCamera(this, event)">';
+    html += '<label class="ti-cam" data-task="' + escAttr(t.id) + '" title="拍照加到這個任務" aria-label="拍照" onclick="event.stopPropagation()">';
+    html += '<input type="file" accept="image/*" capture="environment" onchange="onTaskRowCameraChange(this)">';
     html += '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7.5L9.6 6h4.8l1.1 1.5H19a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1h3.5z"/><circle cx="12" cy="13" r="3.2"/></svg>';
-    html += '</button>';
+    html += '</label>';
   }
   html += '</div>';
   if (kind === 'doing' || (kind === 'overdue' && t.progress > 0 && t.progress < 100)) {
@@ -12395,13 +12398,16 @@ function renderTaskAttachList() {
   var html = '';
   items.forEach(function(item, idx) {
     var name = escHtml(item.name || '附件');
+    var thumb = item.previewUrl
+      ? '<img class="attach-thumb" src="' + escAttr(item.previewUrl) + '" alt="">'
+      : '';
     var dlBtn = item.file_token
       ? '<button type="button" class="attach-item-link" onclick="event.stopPropagation();downloadTaskAttachment(\'' + escAttr(item.file_token) + '\')">下載</button>'
       : '';
-    var rmBtn = isPMRole()
+    var rmBtn = (isPMRole() && !item.uploading)
       ? '<button type="button" class="attach-item-remove" title="移除" onclick="event.stopPropagation();removeTaskAttachment(' + idx + ')">×</button>'
       : '';
-    html += '<div class="attach-item"><span class="attach-item-name">' + name + '</span>' + dlBtn + rmBtn + '</div>';
+    html += '<div class="attach-item">' + thumb + '<span class="attach-item-name">' + name + '</span>' + dlBtn + rmBtn + '</div>';
   });
   listEl.innerHTML = html;
 }
@@ -12532,42 +12538,39 @@ function postAttachmentUpload(file, table) {
   });
 }
 
-var taskCameraTaskId = '';
-var taskCameraBtn = null;
-
-function openTaskCamera(btn, ev) {
-  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-  if (!isPMRole() || !btn) return;
-  taskCameraTaskId = btn.getAttribute('data-task') || '';
-  taskCameraBtn = btn;
-  var input = document.getElementById('task-cam-input');
-  if (!input || !taskCameraTaskId) return;
-  input.value = '';
-  input.click();
-}
-
-function openTaskDetailCamera(ev) {
-  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-  if (!isPMRole() || !currentTaskId) return;
-  taskCameraTaskId = currentTaskId;
-  taskCameraBtn = document.getElementById('td-cam-btn');
-  var input = document.getElementById('task-cam-input');
-  if (!input) return;
-  input.value = '';
-  input.click();
-}
-
-function onTaskCameraSelect(fileList) {
-  var taskId = taskCameraTaskId;
-  var btn = taskCameraBtn;
-  var file = fileList && fileList[0];
-  var input = document.getElementById('task-cam-input');
+function onTaskDetailCameraChange(input) {
+  var file = input && input.files && input.files[0];
   if (input) input.value = '';
-  taskCameraTaskId = '';
-  taskCameraBtn = null;
-  if (!taskId || !file || !isPMRole()) return;
+  if (!file || !currentTaskId) return;
+  saveTaskPhoto(currentTaskId, file, document.getElementById('td-cam-btn'));
+}
+
+function onTaskRowCameraChange(input) {
+  var file = input && input.files && input.files[0];
+  var label = input && input.closest ? input.closest('.ti-cam') : null;
+  var taskId = label ? (label.getAttribute('data-task') || '') : '';
+  if (input) input.value = '';
+  if (!file || !taskId) return;
+  saveTaskPhoto(taskId, file, label);
+}
+
+function saveTaskPhoto(taskId, file, btn) {
+  if (!isPMRole() || !taskId || !file) return;
   var ctx = getTaskContext(taskId);
   if (!ctx) { alert('找不到此任務'); return; }
+  var previewUrl = '';
+  try { previewUrl = URL.createObjectURL(file); } catch (e) {}
+  if (!Array.isArray(taskPendingAttachments[taskId])) {
+    taskPendingAttachments[taskId] = normalizeTaskAttachments(ctx.f['附件']);
+  }
+  var placeholder = {
+    file_token: '',
+    name: '照片上傳中…',
+    previewUrl: previewUrl,
+    uploading: true
+  };
+  taskPendingAttachments[taskId].push(placeholder);
+  if (currentTaskId === taskId) renderTaskAttachList();
   if (btn) btn.classList.add('is-busy');
   var stamp = new Date();
   var photoName = '照片-' + stamp.getFullYear()
@@ -12575,26 +12578,35 @@ function onTaskCameraSelect(fileList) {
     + String(stamp.getDate()).padStart(2, '0') + '-'
     + String(stamp.getHours()).padStart(2, '0')
     + String(stamp.getMinutes()).padStart(2, '0') + '.jpg';
-  prepareUploadFile(file).then(function(prepared) {
+  prepareUploadFile(file).catch(function() {
+    if (file.size <= UPLOAD_SAFE_MAX) return file;
+    throw new Error('照片太大，請再拍一張');
+  }).then(function(prepared) {
     var named = new File([prepared], photoName, { type: prepared.type || file.type || 'image/jpeg', lastModified: Date.now() });
     return postAttachmentUpload(named, 'tasks');
   }).then(function(res) {
-    var existing = Array.isArray(taskPendingAttachments[taskId])
-      ? taskPendingAttachments[taskId].slice()
-      : normalizeTaskAttachments(ctx.f['附件']);
-    var merged = existing.concat([{
+    var kept = (taskPendingAttachments[taskId] || []).filter(function(a) {
+      return a && a.file_token && a !== placeholder;
+    });
+    var photo = {
       file_token: res.file_token,
       name: res.name || photoName,
       size: res.size || 0,
-      existing: true
-    }]);
+      existing: true,
+      previewUrl: previewUrl
+    };
+    var merged = kept.concat([photo]);
     return apiPut('tasks', taskId, {
       '附件': merged.map(function(a) { return { file_token: a.file_token }; })
     }).then(function() {
-      ctx.f['附件'] = merged;
+      ctx.f['附件'] = merged.map(function(a) {
+        return { file_token: a.file_token, name: a.name, size: a.size };
+      });
       var rec = tasksData.find(function(t) { return t.record_id === taskId; });
-      if (rec) rec.fields['附件'] = merged;
-      taskPendingAttachments[taskId] = merged.slice();
+      if (rec) rec.fields['附件'] = ctx.f['附件'];
+      var idx = (taskPendingAttachments[taskId] || []).indexOf(placeholder);
+      if (idx >= 0) taskPendingAttachments[taskId][idx] = photo;
+      else taskPendingAttachments[taskId] = merged.slice();
       if (currentTaskId === taskId) renderTaskAttachList();
       if (btn) {
         btn.classList.remove('is-busy');
@@ -12603,6 +12615,11 @@ function onTaskCameraSelect(fileList) {
       }
     });
   }).catch(function(err) {
+    var list = taskPendingAttachments[taskId] || [];
+    var idx = list.indexOf(placeholder);
+    if (idx >= 0) list.splice(idx, 1);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    if (currentTaskId === taskId) renderTaskAttachList();
     if (btn) btn.classList.remove('is-busy');
     alert('照片上傳失敗：' + (err.message || '請稍後再試'));
   });
@@ -12682,7 +12699,7 @@ function confirmTaskReport() {
   else taskFields['開始日期'] = null;
   if (tdDue && tdDue.value) taskFields['預計完成日'] = dateInputToTs(tdDue.value);
   else taskFields['預計完成日'] = null;
-  var pendingAttach = taskPendingAttachments[currentTaskId] || [];
+  var pendingAttach = (taskPendingAttachments[currentTaskId] || []).filter(function(a) { return a && a.file_token; });
   if (pendingAttach.length) {
     taskFields['附件'] = pendingAttach.map(function(a) {
       return { file_token: a.file_token };
