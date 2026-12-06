@@ -7171,6 +7171,13 @@ function workitemsForEditor() {
   if (!isPMRole() || isAdminRole()) return workitemsData;
   return workitemsData.filter(function(w) { return isWorkitemMine(w); });
 }
+function workitemsForTaskForm() {
+  return workitemsData.filter(function(w) {
+    var proj = getProjectForWorkItem(w);
+    if (!proj) return true;
+    return isProjectVisible(proj);
+  });
+}
 function configH5Sdk(appId, pageUrl) {
   var candidates = [];
   var base = String(pageUrl || getLarkPageUrl());
@@ -20343,7 +20350,7 @@ function openTaskForProject(projId) {
   preparePopup('pp-task');
   var wiSel = document.getElementById('nt-wi');
   if (rec && wiSel) {
-    var wis = getWorkitemsForProject(rec).filter(function(w) { return isAdminRole() || isWorkitemMine(w); });
+    var wis = getWorkitemsForProject(rec).filter(function(w) { return isProjectVisible(rec); });
     if (wis[0]) wiSel.value = wis[0].record_id;
   }
   op('pp-task');
@@ -21353,7 +21360,7 @@ function saveEditExpense() {
 
 function fillTaskDetailWiSelect(sel) {
   if (!sel) return;
-  var list = workitemsForEditor();
+  var list = workitemsForTaskForm();
   fillSelectOptions(sel,
     list.map(function(w) {
       var proj = getProjectNameFromWi(w);
@@ -22544,14 +22551,15 @@ function refreshFormSelects() {
     );
   }
   var editorWis = workitemsForEditor();
+  var taskWis = workitemsForTaskForm();
   var wiSel = document.getElementById('nt-wi');
   if (wiSel) {
     fillSelectOptions(wiSel,
-      editorWis.map(function(w){
+      taskWis.map(function(w){
         var proj = getProjectNameFromWi(w);
         return (proj ? proj + ' · ' : '') + (w.fields['工作項目名稱'] || '');
       }),
-      editorWis.map(function(w){ return w.record_id; })
+      taskWis.map(function(w){ return w.record_id; })
     );
   }
   ['ds-wi', 'eb-wi', 'ed-wi'].forEach(function(id) {
@@ -22659,7 +22667,10 @@ function saveTask() {
   var desc = (document.getElementById('nt-desc') && document.getElementById('nt-desc').value || '').trim();
   var wiId = document.getElementById('nt-wi').value;
   var wiRec = workitemsData.find(function(w) { return w.record_id === wiId; });
-  if (isPMRole() && !isAdminRole() && wiRec && !isWorkitemMine(wiRec)) { alert(OTHER_PROJECT_MSG); return; }
+  if (wiRec) {
+    var wiProj = getProjectForWorkItem(wiRec);
+    if (wiProj && !isProjectVisible(wiProj)) { alert('此標案已封存，不能新增任務'); return; }
+  }
   var assignee = document.getElementById('nt-assignee').value;
   var start = document.getElementById('nt-start').value;
   var due = document.getElementById('nt-due').value;
