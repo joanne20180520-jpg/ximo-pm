@@ -89,6 +89,8 @@ body.manual-open #tr{right:calc(8px + var(--rw) + min(440px,46vw))}
 #boot-status{display:none;position:fixed;top:var(--th);left:0;right:0;z-index:300;background:#fff3e0;color:#92400e;padding:6px 12px;font-size:13px;text-align:center;border-bottom:1px solid #fcd34d}
 #ptr-hint{display:none;position:fixed;top:var(--th);left:0;right:0;z-index:285;background:#eef4fc;color:#1a4a7a;padding:8px 12px;font-size:14px;text-align:center;border-bottom:1px solid #b8cfe8}
 #ptr-hint.on{display:block}
+#photo-upload-banner{display:none;position:fixed;top:var(--th);left:0;right:0;z-index:286;background:#1a4a7a;color:#fff;padding:9px 12px;font-size:15px;text-align:center}
+#photo-upload-banner.on{display:block}
 #boot-status.syncing{background:#eef4fc;color:#1a4a7a;border-bottom-color:#b8cfe8}
 
 /* body */
@@ -1091,7 +1093,9 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .fg > label{display:block;font-size:13px;font-weight:600;color:var(--t2);margin-bottom:3px}
 .fg input:not([type=checkbox]):not([type=radio]),.fg select,.fg textarea{width:100%;padding:6px 9px;border:1px solid var(--border);border-radius:var(--rs);font-size:14px;background:var(--sf2);color:var(--text);outline:none;font-family:inherit}
 .fg input:not([type=checkbox]):not([type=radio]):focus,.fg select:focus,.fg textarea:focus{border-color:var(--accent);background:#fff}
-#nt-name,#td-name{resize:vertical;min-height:52px;line-height:1.45}
+#nt-name,#td-name{resize:vertical;min-height:52px;line-height:1.45;overflow:auto}
+.nt-dates{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-bottom:11px}
+.nt-dates .fg{min-width:0}
 .ntags{display:flex;gap:5px;flex-wrap:wrap}
 .ntag{padding:3px 10px;border-radius:20px;font-size:13px;cursor:pointer;border:1px solid var(--border);background:var(--sf2);color:var(--t2)}
 .ntag.on{background:#f5c518;border-color:#e0b000;color:#5a4200}
@@ -1588,6 +1592,13 @@ button.btn-loading::after{content:'…';margin-left:2px}
   body.role-accountant.m-sheet-rp #rp,
   body.role-designer.m-sheet-rp #rp{display:none !important}
   .po .pp{max-width:100vw !important;width:100% !important;max-height:100dvh;border-radius:0}
+  #pp-task.po{align-items:stretch;padding:0}
+  #pp-task .pp{display:flex;flex-direction:column;height:100dvh;max-height:100dvh;overflow:hidden}
+  #pp-task .pph,#pp-task .ppf{flex-shrink:0;background:var(--surface)}
+  #pp-task .ppb{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  #pp-task .fg input:not([type=checkbox]):not([type=radio]),#pp-task .fg select,#pp-task .fg textarea{font-size:16px}
+  #pp-task #nt-name{resize:none;max-height:88px}
+  #photo-upload-banner{top:calc(var(--th) + 44px)}
   .gantt-wrap,.gsw{touch-action:pan-x pan-y}
   .ch{padding:8px 10px;flex-wrap:wrap;gap:6px}
   .gtb{flex-wrap:wrap}
@@ -1698,6 +1709,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
 
 <div id="boot-status"></div>
 <div id="ptr-hint">下拉更新</div>
+<div id="photo-upload-banner"></div>
 <div id="topbar">
   <div class="logo">璽墨</div>
   <nav class="topnav">
@@ -2089,7 +2101,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
 
 <div class="po" id="pp-work"><div class="pp ppw"><div class="pph"><h3>建立標案的工作項目</h3><button class="ppc" onclick="cl('pp-work')">✕</button></div><div class="ppb"><div class="fg"><label>標案</label><select id="nw-proj" onchange="onNwProjChange()"></select></div><div class="wi-row-hdr"><span>工作項目名稱</span><span>開始日期</span><span>結束日期</span><span>負責夥伴</span><span>執行夥伴</span><span>可用成本</span><span>權重</span></div><div class="slist" id="sl"></div><p id="nw-wi-weight-remain" class="proc-wi-remain" style="margin:4px 0 8px"></p><button class="bads" onclick="addS()">＋ 新增工作項目</button></div><div class="ppf"><button class="bcan" onclick="cl('pp-work')">取消</button><button class="bpri" onclick="saveWorkItems()">新增</button></div></div></div>
 
-<div class="po" id="pp-task"><div class="pp"><div class="pph"><h3>建立新任務</h3><button class="ppc" onclick="closeNewTaskPopup()">✕</button></div><div class="ppb"><div id="nt-photo-note" style="display:none;margin:0 0 12px;padding:8px 10px;background:#eef4fc;border-radius:8px;font-size:14px;color:#1a4a7a"></div><div class="fg"><label>任務名稱</label><textarea id="nt-name" rows="2" placeholder="拜訪OO茶主"></textarea></div><div class="fg"><label>任務說明</label><input type="text" id="nt-desc" placeholder="補充說明（選填）"></div><div class="fg"><label>負責人</label><select id="nt-assignee" data-members></select></div><div class="fg"><label>所屬工作項目</label><select id="nt-wi"></select></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:11px"><div class="fg" style="margin:0"><label>開始日期</label><input type="date" id="nt-start"></div><div class="fg" style="margin:0"><label>預計完成日</label><input type="date" id="nt-due"></div></div><div class="fg"><label>進度狀態</label><select id="nt-status"></select></div></div><div class="ppf"><button class="bcan" onclick="closeNewTaskPopup()">取消</button><button class="bpri" onclick="saveTask()">新增</button></div></div></div>
+<div class="po" id="pp-task"><div class="pp"><div class="pph"><h3>建立新任務</h3><button class="ppc" onclick="closeNewTaskPopup()">✕</button></div><div class="ppb"><div id="nt-photo-note" style="display:none;margin:0 0 12px;padding:8px 10px;background:#eef4fc;border-radius:8px;font-size:14px;color:#1a4a7a"></div><div class="fg"><label>任務名稱</label><textarea id="nt-name" rows="2" placeholder="拜訪OO茶主"></textarea></div><div class="fg"><label>任務說明</label><input type="text" id="nt-desc" placeholder="補充說明（選填）"></div><div class="fg"><label>負責人</label><select id="nt-assignee" data-members></select></div><div class="fg"><label>所屬工作項目</label><select id="nt-wi"></select></div><div class="nt-dates"><div class="fg" style="margin:0"><label>開始日期</label><input type="date" id="nt-start"></div><div class="fg" style="margin:0"><label>預計完成日</label><input type="date" id="nt-due"></div></div><div class="fg"><label>進度狀態</label><select id="nt-status"></select></div></div><div class="ppf"><button class="bcan" onclick="closeNewTaskPopup()">取消</button><button class="bpri" onclick="saveTask()">新增</button></div></div></div>
 
 <div class="po" id="pp-td"><div class="pp"><div class="pph pph-report" id="td-header"><h3 id="td-title">任務詳情</h3><div class="td-hdr-actions"><button type="button" class="td-open-report" onclick="openDailyLogFromTask()">開啟今日回報表</button><button type="button" class="ppc" onclick="cl('pp-td')">✕</button></div></div><div class="ppb">
   <div id="td-proj-tag" class="td-proj"></div>
@@ -9053,8 +9065,11 @@ function renderTaskRow(t, opts) {
   var metaParts = [];
   metaParts.push(t.dueTs ? formatTodoDueDate(t.dueTs) : '未排日期');
   if (t.wiName && t.wiName !== '未分類') metaParts.push(t.wiName);
-  var photoN = taskRec ? normalizeTaskAttachments(taskRec.fields && taskRec.fields['附件']).length : 0;
-  if (photoN) metaParts.push(photoN + ' 張照片');
+  if (typeof taskPhotoUploadNote !== 'undefined' && taskPhotoUploadNote[t.id]) metaParts.push(taskPhotoUploadNote[t.id]);
+  else {
+    var photoN = taskRec ? normalizeTaskAttachments(taskRec.fields && taskRec.fields['附件']).length : 0;
+    if (photoN) metaParts.push(photoN + ' 張照片');
+  }
   html += '<div class="ti-meta">' + escHtml(metaParts.join(' · ')) + '</div>';
   if (t.desc) {
     html += '<div class="tdesc" title="' + escAttr(t.desc) + '">' + escHtml(t.desc) + '</div>';
@@ -13024,18 +13039,34 @@ function mergeTaskAttachmentsAndSave(taskId, newAttachments, removeTokens) {
 
 function onTaskDetailCameraChange(input) {
   var files = input && input.files ? Array.prototype.slice.call(input.files) : [];
-  if (input) input.value = '';
   if (!files.length || !currentTaskId) return;
-  commitQuickPhotos(currentTaskId, files);
+  var taskId = currentTaskId;
+  Promise.all(files.map(snapshotPhotoFile)).then(function(owned) {
+    if (input) input.value = '';
+    return commitQuickPhotos(taskId, owned);
+  });
 }
 
 function onTaskRowCameraChange(input) {
   var files = input && input.files ? Array.prototype.slice.call(input.files) : [];
   var label = input && input.closest ? input.closest('.ti-cam') : null;
   var taskId = label ? (label.getAttribute('data-task') || '') : '';
-  if (input) input.value = '';
   if (!files.length || !taskId) return;
-  commitQuickPhotos(taskId, files);
+  var pending = files.map(snapshotPhotoFile);
+  taskPhotoUploadNote[taskId] = '照片上傳中';
+  setPhotoUploadBanner('照片上傳中');
+  renderTasks();
+  var handedOff = false;
+  pending.then(function(owned) {
+    if (input) input.value = '';
+    handedOff = true;
+    return commitQuickPhotos(taskId, owned);
+  }).catch(function(err) {
+    if (handedOff) return;
+    delete taskPhotoUploadNote[taskId];
+    renderTasks();
+    setPhotoUploadBanner('照片沒有附上：' + ((err && err.message) || '請再試一次'));
+  });
 }
 
 function saveTaskPhoto(taskId, file, btn) {
@@ -13468,6 +13499,19 @@ function ensureTaskInTodayJournal(taskId) {
   return req.then(function() { return syncTables(['journal']); });
 }
 var quickPhotoAttachOnCreate = false;
+var taskPhotoUploadNote = {};
+var photoBannerTimer = null;
+function setPhotoUploadBanner(text) {
+  var el = document.getElementById('photo-upload-banner');
+  if (photoBannerTimer) { clearTimeout(photoBannerTimer); photoBannerTimer = null; }
+  if (!el) return;
+  if (!text) { el.classList.remove('on'); el.textContent = ''; return; }
+  el.textContent = text;
+  el.classList.add('on');
+  if (text !== '照片上傳中') {
+    photoBannerTimer = setTimeout(function() { setPhotoUploadBanner(''); }, 2800);
+  }
+}
 function hideNewTaskPhotoNote() {
   var note = document.getElementById('nt-photo-note');
   if (note) { note.style.display = 'none'; note.textContent = ''; }
@@ -13496,19 +13540,44 @@ function closeNewTaskPopup() {
   cl('pp-task');
   if (reopen && quickPhotoBatch.length) openQuickPhotoSheet();
 }
+(function() {
+  var box = document.getElementById('pp-task');
+  if (!box) return;
+  box.addEventListener('focusin', function(e) {
+    var el = e.target;
+    if (!el || !el.scrollIntoView) return;
+    setTimeout(function() {
+      try { el.scrollIntoView({ block: 'nearest' }); } catch (err) {}
+    }, 280);
+  });
+})();
 function commitQuickPhotos(taskId, fileList, opts) {
   opts = opts || {};
-  if (quickPhotoBusy) return;
+  if (quickPhotoBusy) {
+    setPhotoUploadBanner('上一張照片還在上傳');
+    return Promise.reject(new Error('上一張照片還在上傳'));
+  }
   var fromBatch = !fileList;
   var items = fromBatch ? quickPhotoBatch.slice() : Array.prototype.map.call(fileList, function(file, i) {
     var previewUrl = '';
     try { previewUrl = URL.createObjectURL(file); } catch (e) {}
     return { id: 'one-' + i, file: file, previewUrl: previewUrl };
   });
-  if (!taskId || !items.length) return;
+  if (!taskId || !items.length) return Promise.resolve();
   var ctx = getTaskContext(taskId);
-  if (!ctx) { alert('找不到此任務'); return; }
-  if (!opts.skipPerm && !requireEditableTask(ctx.rec)) return;
+  if (!ctx) {
+    delete taskPhotoUploadNote[taskId];
+    renderTasks();
+    alert('找不到此任務');
+    setPhotoUploadBanner('照片沒有附上');
+    return Promise.reject(new Error('找不到此任務'));
+  }
+  if (!opts.skipPerm && !requireEditableTask(ctx.rec)) {
+    delete taskPhotoUploadNote[taskId];
+    renderTasks();
+    setPhotoUploadBanner('');
+    return Promise.reject(new Error('無法修改此任務'));
+  }
   quickPhotoBusy = true;
   if (!Array.isArray(taskPendingAttachments[taskId])) {
     taskPendingAttachments[taskId] = normalizeTaskAttachments(ctx.f['附件']);
@@ -13540,16 +13609,18 @@ function commitQuickPhotos(taskId, fileList, opts) {
       });
     });
   });
-  chain.then(function() {
+  return chain.then(function() {
     if (!ok.length) {
       quickPhotoBusy = false;
+      delete taskPhotoUploadNote[taskId];
       if (currentTaskId === taskId) renderTaskAttachList();
+      renderTasks();
+      setPhotoUploadBanner('照片沒有附上，已放進待歸類');
       savePhotosToInbox(fromBatch ? items : items).then(function() {
         if (fromBatch) quickPhotoBatch = [];
         closeQuickPhotoSheet();
         syncQuickPhotoFab();
       });
-      alert('照片上傳失敗，已放進待歸類');
       return;
     }
     return mergeTaskAttachmentsAndSave(taskId, ok, []).then(function() {
@@ -13567,6 +13638,10 @@ function commitQuickPhotos(taskId, fileList, opts) {
       showUndoToast(msg, true);
       closeQuickPhotoSheet();
       quickPhotoBusy = false;
+      delete taskPhotoUploadNote[taskId];
+      renderTasks();
+      if (currentTaskId === taskId) renderTaskAttachList();
+      setPhotoUploadBanner(failed.length ? msg : ('已把 ' + ok.length + ' 張照片附在「' + name + '」'));
       var doneIds = items.filter(function(item) { return item.inboxId && failed.indexOf(item) < 0; }).map(function(item) { return item.inboxId; });
       var badgeAfter = function() { syncQuickPhotoFab(); };
       if (failed.length) {
@@ -13576,7 +13651,11 @@ function commitQuickPhotos(taskId, fileList, opts) {
     });
   }).catch(function(err) {
     quickPhotoBusy = false;
+    delete taskPhotoUploadNote[taskId];
+    renderTasks();
+    setPhotoUploadBanner('照片沒有附上：' + (err.message || '請稍後再試'));
     alert('照片上傳失敗：' + (err.message || '請稍後再試'));
+    throw err;
   });
 }
 
@@ -22817,24 +22896,27 @@ function saveTask() {
     createTaskRecord();
     return;
   }
-  var btn = document.querySelector('#pp-task .ppf .bpri');
-  if (btn) { btn.disabled = true; btn.textContent = '照片上傳中…'; }
-  quickPhotoCreateBusy = true;
-  var uploadedOk = false;
+  finishNewTaskForm();
+  setPhotoUploadBanner('照片上傳中');
+  var createP = optimisticCreate('tasks', fields, { failMsg: '新增失敗', skipSync: true });
   uploadPhotoItems(photoItems).then(function(uploaded) {
-    uploadedOk = true;
-    fields['附件'] = uploaded.map(function(p) { return { file_token: p.file_token, name: p.name, size: p.size }; });
-    return createTaskRecord().then(function() {
-      return releaseQuickPhotoItems(photoItems);
-    }).then(function() {
-      showUndoToast('已把 ' + uploaded.length + ' 張照片附在「' + name + '」');
+    return createP.then(function(res) {
+      var id = extractClientRecordId(res);
+      if (!id || isTempRecordId(id)) throw new Error('任務已建立，但還沒拿到編號');
+      return mergeTaskAttachmentsAndSave(id, uploaded, []).then(function() {
+        rememberTaskAttachments(id, uploaded);
+        return releaseQuickPhotoItems(photoItems);
+      }).then(function() {
+        setPhotoUploadBanner('已把 ' + uploaded.length + ' 張照片附在「' + name + '」');
+        ensureTaskInTodayJournal(id).catch(function() {});
+      });
     });
   }).catch(function(err) {
-    quickPhotoCreateBusy = false;
-    quickPhotoAttachOnCreate = true;
-    quickPhotoBatch = photoItems;
-    if (btn) { btn.disabled = false; btn.textContent = '新增'; }
-    if (!uploadedOk) alert('照片沒有附上：' + ((err && err.message) || '請再按一次新增'));
+    quickPhotoAttachOnCreate = false;
+    if (quickPhotoBatch.indexOf(photoItems[0]) < 0) quickPhotoBatch = photoItems.concat(quickPhotoBatch);
+    syncQuickPhotoFab();
+    var msg = (err && err.message) || '';
+    if (msg.indexOf('新增失敗') < 0) setPhotoUploadBanner('照片沒有附上，還在待歸類');
   });
 }
 
