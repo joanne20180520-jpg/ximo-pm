@@ -1279,7 +1279,10 @@ body.role-admin .pay-list-head-actions{display:flex}
 .confirm-overlay.is-ximo .confirm-ok:hover{background:#245a42}
 
 /* ── 復原提示條 ── */
-.undo-toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:#fff;border-radius:var(--r);padding:9px 14px;display:flex;align-items:center;gap:10px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.22);z-index:600;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap}
+.undo-toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:#fff;border-radius:var(--r);padding:9px 14px;display:flex;align-items:center;gap:10px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.22);z-index:600;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap;max-width:calc(100vw - 24px)}
+@media(max-width:860px){
+  .undo-toast{bottom:calc(96px + env(safe-area-inset-bottom,0px));white-space:normal;z-index:640}
+}
 .undo-toast.show{opacity:1;pointer-events:auto}
 .undo-btn{padding:4px 10px;border-radius:var(--rs);border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font-size:13px;font-weight:600;cursor:pointer}
 .undo-btn:hover{background:rgba(255,255,255,.22)}
@@ -5522,8 +5525,14 @@ function expandSyncKeys(input) {
   return keys;
 }
 
+function omitPendingHardDeletes(records) {
+  if (!records || !records.length || typeof pendingHardDeletes === 'undefined' || !pendingHardDeletes) return records || [];
+  if (!Object.keys(pendingHardDeletes).length) return records;
+  return records.filter(function(r) { return !r || !pendingHardDeletes[r.record_id]; });
+}
+
 function applyPartialTable(key, part) {
-  var records = (part && part.records) || [];
+  var records = omitPendingHardDeletes((part && part.records) || []);
   // 有錯誤且沒資料時，不要用空陣列蓋掉畫面上既有資料（避免工作項目突然消失）
   if (part && part.error && !records.length) {
     console.warn('略過空資料表（API 錯誤）', key, part.error);
@@ -5730,6 +5739,11 @@ function finalizeHardDelete(recordId) {
   var pending = pendingHardDeletes[recordId];
   delete pendingHardDeletes[recordId];
   if (!pending) return;
+  var live = getTableArray(pending.table);
+  if (live && live.some(function(r) { return r.record_id === recordId; })) {
+    setTableArray(pending.table, live.filter(function(r) { return r.record_id !== recordId; }));
+    commitLocalTable(pending.table);
+  }
   undoStack = undoStack.filter(function(u) {
     return !(u && u.type === 'delete' && u.recordId === recordId && u.table === pending.table);
   });
@@ -8286,7 +8300,7 @@ function applyBootstrapPayload(payload) {
   function take(key, setter) {
     var part = payload[key];
     if (!part) return;
-    var records = part.records || [];
+    var records = omitPendingHardDeletes(part.records || []);
     if (part.error && !records.length) {
       console.warn('略過空資料表（快取／API 錯誤）', key, part.error);
       return;
