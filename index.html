@@ -5167,7 +5167,8 @@ function paintGantt(key,proj,vs,ve,total,cw){
     var visibleBars = barsInView(row);
     var shownCount = Math.min(visibleBars.length, GANTT_BAR_CAP);
     var rowH = rowHeightFor(visibleBars.length);
-    var nameHtml = '<span class="grn-text" title="' + escAttr(row.n) + '">' + escHtml(row.n) + '</span>';
+    var nameTip = row.m ? (row.n + ' · ' + row.m) : row.n;
+    var nameHtml = '<span class="grn-text" title="' + escAttr(nameTip) + '">' + escHtml(row.n) + '</span>';
     if (!visibleBars.length) nameHtml += '<span class="gwi-none">本期間無任務</span>';
     else if (visibleBars.length > GANTT_BAR_CAP) nameHtml += '<span class="gwi-more">還有 ' + (visibleBars.length - GANTT_BAR_CAP) + '</span>';
     var meta = shortRowMeta(row);
