@@ -13523,9 +13523,7 @@ function setPhotoUploadBanner(text) {
   if (!text) { pop.classList.remove('on'); el.textContent = ''; return; }
   el.textContent = text;
   pop.classList.add('on');
-  if (text !== '照片上傳中') {
-    photoBannerTimer = setTimeout(function() { setPhotoUploadBanner(''); }, 2800);
-  }
+  photoBannerTimer = setTimeout(function() { setPhotoUploadBanner(''); }, text === '照片上傳中' ? 2000 : 2800);
 }
 function hideNewTaskPhotoNote() {
   var note = document.getElementById('nt-photo-note');
@@ -13649,14 +13647,15 @@ function commitQuickPhotos(taskId, fileList, opts) {
       var name = ctx.f['任務名稱'] || '任務';
       var msg = '已加入 ' + ok.length + ' 張照片到「' + name + '」';
       if (failed.length) msg += '，' + failed.length + ' 張已放進待歸類';
-      undoStack.push({ type: 'photo-batch', taskId: taskId, tokens: ok.map(function(a) { return a.file_token; }) });
-      showUndoToast(msg, true);
+      if (failed.length) {
+        undoStack.push({ type: 'photo-batch', taskId: taskId, tokens: ok.map(function(a) { return a.file_token; }) });
+        setPhotoUploadBanner(msg);
+      }
       closeQuickPhotoSheet();
       quickPhotoBusy = false;
       delete taskPhotoUploadNote[taskId];
       renderTasks();
       if (currentTaskId === taskId) renderTaskAttachList();
-      setPhotoUploadBanner(failed.length ? msg : ('已把 ' + ok.length + ' 張照片附在「' + name + '」'));
       var doneIds = items.filter(function(item) { return item.inboxId && failed.indexOf(item) < 0; }).map(function(item) { return item.inboxId; });
       var badgeAfter = function() { syncQuickPhotoFab(); };
       if (failed.length) {
@@ -13669,7 +13668,6 @@ function commitQuickPhotos(taskId, fileList, opts) {
     delete taskPhotoUploadNote[taskId];
     renderTasks();
     setPhotoUploadBanner('照片沒有附上：' + (err.message || '請稍後再試'));
-    alert('照片上傳失敗：' + (err.message || '請稍後再試'));
     throw err;
   });
 }
@@ -22922,7 +22920,6 @@ function saveTask() {
         rememberTaskAttachments(id, uploaded);
         return releaseQuickPhotoItems(photoItems);
       }).then(function() {
-        setPhotoUploadBanner('已把 ' + uploaded.length + ' 張照片附在「' + name + '」');
         ensureTaskInTodayJournal(id).catch(function() {});
       });
     });
