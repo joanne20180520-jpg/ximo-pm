@@ -574,6 +574,12 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .dl-wi-tasks{display:none;background:#fbf8f3}
 .dl-wi.open .dl-wi-tasks{display:block}
 .dl-wi-tasks .dl-row{background:transparent}
+.dl-done-hd{display:flex;align-items:center;gap:8px;width:100%;padding:10px 14px;border:none;border-top:1px dashed var(--border);background:#f3efe8;cursor:pointer;text-align:left;font-family:inherit;color:var(--t2);font-size:13px}
+.dl-done-hd strong{color:var(--text);font-weight:700}
+.dl-done-count{margin-left:auto;font-size:12px;color:var(--t3)}
+.dl-done-list{display:none}
+.dl-done-list.open{display:block}
+.dl-done-list .dl-row{background:#f7f4ee}
 .dl-row{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:12px 14px;border-bottom:1px solid var(--border)}
 .dl-row:last-child{border-bottom:none}
 .dl-row:hover{background:var(--sf2)}
@@ -6599,6 +6605,7 @@ var dailyLogDate = new Date(); dailyLogDate.setHours(0,0,0,0);
 var dailyLogProjFilter = '';
 var dailyLogPersonFilter = '';
 var dailyLogOpenWi = {};
+var dailyLogDoneGroupOpen = {};
 var PROGRESS_OPTIONS = ['未開始','進行中10%','進行中20%','進行中30%','進行中40%','進行中50%','進行中60%','進行中70%','進行中80%','進行中90%','已完成','暫停'];
 var DESIGN_STATUS_OPTIONS = ['未開始', '進行中', '已完成'];
 var DESIGN_VENDOR_OPTIONS = ['健豪', '可樂谷', '丞奕', '東方包裝', '旭利紙器', '文心影印', '承辦發印', '高雄松林影印', '自行列印'];
@@ -13339,6 +13346,26 @@ function toggleDailyLogWi(btn) {
   dailyLogOpenWi[key] = wi.classList.contains('open');
 }
 
+function toggleDailyLogDoneGroup(btn, ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  var wi = btn && btn.closest('.dl-wi');
+  if (!wi) return;
+  var list = wi.querySelector('.dl-done-list');
+  if (!list) return;
+  var open = !list.classList.contains('open');
+  list.classList.toggle('open', open);
+  dailyLogDoneGroupOpen[wi.getAttribute('data-wi-key') || ''] = open;
+  var arr = btn.querySelector('.dl-done-arr');
+  if (arr) arr.textContent = open ? '▾' : '▸';
+}
+
+function dailyLogShownProgressPct(it, cat) {
+  if (cat === 'done') return 100;
+  var pct = resolveDailyLogRowProgressPct(null, it);
+  if (cat === 'doing') return snapDoingProgressPct(pct);
+  return clampProgressPct(pct);
+}
+
 function onDailyLogTomorrowChange(cb) {
   var wrap = cb && cb.closest('.dl-tomorrow-wrap');
   if (wrap) wrap.classList.toggle('checked', !!cb.checked);
@@ -13629,39 +13656,68 @@ function renderDailyLogTasks(preselectId) {
       html += '<button type="button" class="dl-wi-hd" onclick="toggleDailyLogWi(this)">';
       html += '<span class="dl-wi-arr">▸</span><span class="dl-wi-name">' + escHtml(wiName) + '</span>';
       html += '<span class="dl-wi-count">' + list.length + ' 個任務</span></button><div class="dl-wi-tasks">';
-      list.forEach(function(it) {
-      var isDesign = it.kind === 'design';
-      var extra = isDesign ? (dailyLogDesignExtras[it.id] || {}) : (dailyLogTaskExtras[it.id] || {});
-      var cat = resolveDailyLogItemCategory(it, isDesign ? designCatMap : catMap, extra);
-      var tomorrowChecked = resolveDailyLogItemTomorrow(it, isDesign ? designTomorrowMap : taskTomorrowMap, extra, cat);
-      var savedNote = isDesign ? (designNotes[it.id] || '') : (taskNotes[it.id] || '');
-      // 只有使用者真的改過補充說明才覆寫已存內容；避免 note:'' 把舊備註蓋掉
-      var noteVal = extra._noteTouched ? String(extra.note || '') : (extra.note || savedNote);
-      var blockVal = extra.blockReason !== undefined ? extra.blockReason
-        : (isDesign ? (designReasons[it.id] || '') : getBlockReasonForTaskFromJournals(dayTs, author, it.id));
-      if (cat === 'block' && !String(noteVal || '').trim() && blockVal) noteVal = blockVal;
-      var isBlock = cat === 'block';
-      var showNote = cat === 'doing' || cat === 'done' || cat === 'block';
-      var rowAttr = isDesign ? 'data-design-id="' + it.id + '" data-kind="design"' : 'data-task-id="' + it.id + '" data-kind="task"';
-      var nameBadge = isDesign ? '<span class="dl-design-badge">設計</span>' : '';
-      var unlistedClass = cat ? '' : ' dl-row-unlisted';
-      html += '<div class="dl-row' + unlistedClass + '" ' + rowAttr + '>';
-      html += '<div class="dl-row-head">';
-      html += '<div class="dl-task-main"><div class="dl-task-title-line"><span class="dl-task-name">' + nameBadge + escHtml(it.taskName) + '</span>';
-      html += '</div>';
-      if (it.assignee) {
-        html += '<span class="dl-task-meta" title="' + escAttr(it.assignee) + '">' + escHtml(it.assignee) + '</span>';
+      function catOfDailyItem(it) {
+        var isDesign = it.kind === 'design';
+        var extra = isDesign ? (dailyLogDesignExtras[it.id] || {}) : (dailyLogTaskExtras[it.id] || {});
+        return resolveDailyLogItemCategory(it, isDesign ? designCatMap : catMap, extra);
       }
-      html += '</div>';
-      html += buildDailyProgressCellHtml(cat, resolveDailyLogRowProgressPct(null, it));
-      html += '</div>';
-      html += '<div class="dl-row-actions">';
-      html += buildDailyCatSelect(cat, isBlock);
-      html += buildDailyTomorrowCheckbox(tomorrowChecked, cat);
-      html += '</div>';
-      html += '<textarea class="dl-note" rows="2" placeholder="補充說明（選填，Enter 可換行）" style="display:' + (showNote ? '' : 'none') + '" onclick="event.stopPropagation()">' + escHtml(noteVal) + '</textarea>';
-      html += '</div>';
+      function dailyLogRowHtml(it) {
+        var isDesign = it.kind === 'design';
+        var extra = isDesign ? (dailyLogDesignExtras[it.id] || {}) : (dailyLogTaskExtras[it.id] || {});
+        var cat = resolveDailyLogItemCategory(it, isDesign ? designCatMap : catMap, extra);
+        var tomorrowChecked = resolveDailyLogItemTomorrow(it, isDesign ? designTomorrowMap : taskTomorrowMap, extra, cat);
+        var savedNote = isDesign ? (designNotes[it.id] || '') : (taskNotes[it.id] || '');
+        var noteVal = extra._noteTouched ? String(extra.note || '') : (extra.note || savedNote);
+        var blockVal = extra.blockReason !== undefined ? extra.blockReason
+          : (isDesign ? (designReasons[it.id] || '') : getBlockReasonForTaskFromJournals(dayTs, author, it.id));
+        if (cat === 'block' && !String(noteVal || '').trim() && blockVal) noteVal = blockVal;
+        var isBlock = cat === 'block';
+        var showNote = cat === 'doing' || cat === 'done' || cat === 'block';
+        var rowAttr = isDesign ? 'data-design-id="' + it.id + '" data-kind="design"' : 'data-task-id="' + it.id + '" data-kind="task"';
+        var nameBadge = isDesign ? '<span class="dl-design-badge">設計</span>' : '';
+        var unlistedClass = cat ? '' : ' dl-row-unlisted';
+        var row = '<div class="dl-row' + unlistedClass + '" ' + rowAttr + '>';
+        row += '<div class="dl-row-head">';
+        row += '<div class="dl-task-main"><div class="dl-task-title-line"><span class="dl-task-name">' + nameBadge + escHtml(it.taskName) + '</span>';
+        row += '</div>';
+        if (it.assignee) {
+          row += '<span class="dl-task-meta" title="' + escAttr(it.assignee) + '">' + escHtml(it.assignee) + '</span>';
+        }
+        row += '</div>';
+        row += buildDailyProgressCellHtml(cat, resolveDailyLogRowProgressPct(null, it));
+        row += '</div>';
+        row += '<div class="dl-row-actions">';
+        row += buildDailyCatSelect(cat, isBlock);
+        row += buildDailyTomorrowCheckbox(tomorrowChecked, cat);
+        row += '</div>';
+        row += '<textarea class="dl-note" rows="2" placeholder="補充說明（選填，Enter 可換行）" style="display:' + (showNote ? '' : 'none') + '" onclick="event.stopPropagation()">' + escHtml(noteVal) + '</textarea>';
+        row += '</div>';
+        return row;
+      }
+      var ranked = list.slice().sort(function(a, b) {
+        var pa = dailyLogShownProgressPct(a, catOfDailyItem(a));
+        var pb = dailyLogShownProgressPct(b, catOfDailyItem(b));
+        if (pa !== pb) return pa - pb;
+        return String(a.taskName || '').localeCompare(String(b.taskName || ''), 'zh-Hant');
       });
+      var openItems = [];
+      var doneItems = [];
+      ranked.forEach(function(it) {
+        if (dailyLogShownProgressPct(it, catOfDailyItem(it)) >= 100) doneItems.push(it);
+        else openItems.push(it);
+      });
+      if (preselectId && doneItems.some(function(it) { return it.id === preselectId; })) dailyLogDoneGroupOpen[wiKey] = true;
+      openItems.forEach(function(it) { html += dailyLogRowHtml(it); });
+      if (doneItems.length) {
+        var doneOpen = !!dailyLogDoneGroupOpen[wiKey];
+        html += '<button type="button" class="dl-done-hd" onclick="toggleDailyLogDoneGroup(this, event)">';
+        html += '<span class="dl-done-arr">' + (doneOpen ? '▾' : '▸') + '</span>';
+        html += '<strong>已完成 100%</strong>';
+        html += '<span class="dl-done-count">' + doneItems.length + ' 個任務</span></button>';
+        html += '<div class="dl-done-list' + (doneOpen ? ' open' : '') + '">';
+        doneItems.forEach(function(it) { html += dailyLogRowHtml(it); });
+        html += '</div>';
+      }
       html += '</div></div>';
     });
     html += '</div>';
@@ -13818,6 +13874,7 @@ function openDailyLog(preselectId, preselectKind) {
   dailyLogProjFilter = '';
   dailyLogPersonFilter = '';
   dailyLogOpenWi = {};
+  dailyLogDoneGroupOpen = {};
   dailyLogPreselectId = preselectId || null;
   dailyLogPreselectKind = preselectKind || 'task';
 
