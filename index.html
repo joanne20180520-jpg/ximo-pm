@@ -13197,14 +13197,22 @@ function deferQuickPhotos() {
   });
 }
 function removeQuickPhotoItem(id) {
+  var inboxIds = [];
   quickPhotoBatch = quickPhotoBatch.filter(function(item) {
     if (item.id !== id) return true;
+    if (item.inboxId) inboxIds.push(item.inboxId);
     if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
     return false;
   });
-  if (!quickPhotoBatch.length) closeQuickPhotoSheet();
-  else renderQuickPhotoSheet();
-  syncQuickPhotoFab();
+  var done = function() {
+    if (!quickPhotoBatch.length) closeQuickPhotoSheet();
+    else {
+      renderQuickPhotoSheet();
+      syncQuickPhotoFab();
+    }
+  };
+  if (inboxIds.length) deleteInboxPhotos(inboxIds).then(done);
+  else done();
 }
 function onQuickPhotoSearch(val) {
   quickPhotoSearch = String(val || '');
