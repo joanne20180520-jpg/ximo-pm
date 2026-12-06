@@ -1755,11 +1755,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
   </div>
   <div class="lp-card lp-task-card">
     <div class="bs">
-      <div class="bh"><div class="bh-titles"><span class="sl">任務清單</span><div class="tl-hint">這裡是一條條任務，點進去可看詳情、拍照。右邊甘特圖是工作項目的時間。</div></div><button class="badd" onclick="openPopup('pp-task')">＋ 新增</button></div>
-      <div class="task-group-mode" id="task-group-mode">
-        <button type="button" class="tgm-btn active" data-mode="due" onclick="setTaskGroupMode('due', this)">依到期日</button>
-        <button type="button" class="tgm-btn" data-mode="assignee" onclick="setTaskGroupMode('assignee', this)">依負責人</button>
-      </div>
+      <div class="bh"><div class="bh-titles"><span class="sl">任務清單</span><div class="tl-hint">只顯示你負責的任務，依到期日排列。點進去可看詳情。</div></div><button class="badd" onclick="openPopup('pp-task')">＋ 新增</button></div>
       <div class="ft" id="task-filters"></div>
       <select id="task-status-select" class="task-status-select" onchange="setTaskStatusFilter(this.value, null)">
         <option value="">全部狀態</option>
@@ -8997,6 +8993,7 @@ function getFilteredTaskItems() {
     var projRec = projectsData.find(function(p) { return (p.fields['標案名稱'] || '') === projName; });
     if (projRec && !isProjectVisible(projRec)) return;
     if (projRec && !isProjectSelected(projRec)) return;
+    if (!isTaskAssignedToMe(f['負責人'])) return;
     var progress = parseProgressVal(f['進度狀態'], f['進度數值']);
     var assignee = personName(f['負責人']) || '未指定';
     var descRaw = taskDescFromFields(f);
@@ -9261,52 +9258,20 @@ function renderTasks() {
   var html = '';
   var showDone = currentTaskFilterStatus === 'done';
 
-  if (taskGroupMode === 'assignee') {
-    var byAssignee = {};
-    filteredTasks.forEach(function(t) {
-      var key = t.assignee || '未指定';
-      if (!byAssignee[key]) byAssignee[key] = [];
-      byAssignee[key].push(t);
-    });
-    Object.keys(byAssignee).sort(function(a, b) {
-      return a.localeCompare(b, 'zh-Hant');
-    }).forEach(function(name) {
-      var openTasks = [];
-      var doneTasks = [];
-      byAssignee[name].forEach(function(t) {
-        if (getTaskCardKind(t) === 'done') doneTasks.push(t);
-        else openTasks.push(t);
-      });
-      var personKey = 'person:' + name;
-      var personOpen = taskSectionIsOpen(personKey, true);
-      html += '<div class="tgl tgl-person' + (personOpen ? ' open' : '') + '" onclick="toggleTaskGroup(this, event)">';
-      html += '<span class="tgl-arrow">▶</span>';
-      html += '<span class="av ' + avatarClass(name) + '">' + personInitial(name) + '</span>';
-      html += '<span title="' + escAttr(name) + '">' + escHtml(name) + '</span>';
-      html += '<span class="tc">' + byAssignee[name].length + '</span></div>';
-      html += '<div class="tgl-body tgl-body-person">';
-      sortTasksByDue(openTasks).forEach(function(t) {
-        html += renderTaskRow(t, { hideAssignee: true });
-      });
-      html += renderTaskSection('done:' + name, '已完成', doneTasks, { hideAssignee: true, defaultOpen: false, forceOpen: showDone, extraClass: 'tgl-done' });
-      html += '</div>';
-    });
-  } else {
-    var buckets = { overdue: [], today: [], soon: [], later: [], none: [], done: [] };
-    filteredTasks.forEach(function(t) {
-      var bucket = taskDueBucket(t);
-      if (buckets[bucket]) buckets[bucket].push(t);
-    });
-    html += renderTaskSection('due:overdue', '逾期', buckets.overdue, { extraClass: 'tgl-overdue' });
-    html += renderTaskSection('due:today', '今天到期', buckets.today);
-    html += renderTaskSection('due:soon', '7 天內', buckets.soon);
-    html += renderTaskSection('due:later', '之後', buckets.later);
-    html += renderTaskSection('due:none', '還沒排日期', buckets.none);
-    html += renderTaskSection('due:done', '已完成', buckets.done, { defaultOpen: false, forceOpen: showDone, extraClass: 'tgl-done' });
-  }
+  var buckets = { overdue: [], today: [], soon: [], later: [], none: [], done: [] };
+  filteredTasks.forEach(function(t) {
+    var bucket = taskDueBucket(t);
+    if (buckets[bucket]) buckets[bucket].push(t);
+  });
+  html += renderTaskSection('due:overdue', '逾期', buckets.overdue, { hideAssignee: true, extraClass: 'tgl-overdue' });
+  html += renderTaskSection('due:today', '今天到期', buckets.today, { hideAssignee: true });
+  html += renderTaskSection('due:soon', '7 天內', buckets.soon, { hideAssignee: true });
+  html += renderTaskSection('due:later', '之後', buckets.later, { hideAssignee: true });
+  html += renderTaskSection('due:none', '還沒排日期', buckets.none, { hideAssignee: true });
+  html += renderTaskSection('due:done', '已完成', buckets.done, { hideAssignee: true, defaultOpen: false, forceOpen: showDone, extraClass: 'tgl-done' });
 
   document.getElementById('task-list-body').innerHTML = html
-    || '<div style="padding:12px;color:var(--t3);font-size:11px">尚無任務</div>';
+    || '<div style="padding:12px;color:var(--t3);font-size:11px">你目前沒有任務</div>';
 
   var projColors = {};
   projectsData.forEach(function(rec, i) {
