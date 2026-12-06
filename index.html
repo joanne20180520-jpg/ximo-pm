@@ -1918,6 +1918,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
             <button type="button" class="j-date-btn" onclick="shiftJournalDay(-1)" title="前一天">‹</button>
             <input type="date" id="journal-date-input" class="j-date-input" onchange="onJournalDateChange(this.value)">
             <button type="button" class="j-date-btn" onclick="shiftJournalDay(1)" title="後一天">›</button>
+            <button type="button" class="j-date-today" id="journal-mine-btn" onclick="toggleJournalMineOnly()" aria-pressed="true">只看我的標案</button>
             <button type="button" class="j-date-today" id="journal-today-btn" onclick="goJournalToday()">今日</button>
             <button type="button" class="j-date-block" id="journal-block-btn" onclick="goJournalBlockView()">卡關</button>
           </div>
@@ -8505,8 +8506,13 @@ function pruneSelectedProjects() {
 function ensureDefaultProjectSelection() {
   if (!projectSelectNeedsDefault || selectedProjectIds.size || !projectsData.length) return;
   projectsData.forEach(function(rec) {
-    if (isProjectVisible(rec)) selectedProjectIds.add(rec.record_id);
+    if (projectInMyScope(rec)) selectedProjectIds.add(rec.record_id);
   });
+  if (!selectedProjectIds.size) {
+    projectsData.forEach(function(rec) {
+      if (isProjectVisible(rec)) selectedProjectIds.add(rec.record_id);
+    });
+  }
   if (selectedProjectIds.size) {
     projectSelectNeedsDefault = false;
     saveSelectedProjects();
@@ -8570,6 +8576,20 @@ function selectAllVisibleProjects() {
     if (q && name.indexOf(q) < 0) return;
     selectedProjectIds.add(rec.record_id);
   });
+  saveSelectedProjects();
+  refreshAllFilteredViews();
+}
+function selectMyProjects() {
+  projectSelectNeedsDefault = false;
+  selectedProjectIds.clear();
+  projectsData.forEach(function(rec) {
+    if (projectInMyScope(rec)) selectedProjectIds.add(rec.record_id);
+  });
+  if (!selectedProjectIds.size) {
+    projectsData.forEach(function(rec) {
+      if (isProjectVisible(rec)) selectedProjectIds.add(rec.record_id);
+    });
+  }
   saveSelectedProjects();
   refreshAllFilteredViews();
 }
@@ -8666,7 +8686,7 @@ function buildProjectPickerDropdownHTML(rootId) {
     + '<span>' + escHtml(btnLabel) + '</span><span style="font-size:9px;opacity:.7">' + (projectPickerOpen ? '▲' : '▼') + '</span></button>'
     + '<div class="proj-picker-panel' + panelHidden + '" onclick="event.stopPropagation()">'
     + '<div class="proj-picker-search"><input type="text" placeholder="搜尋標案…" value="' + escAttr(searchVal) + '" oninput="onProjectPickerSearch(this.value)"></div>'
-    + '<div class="proj-picker-actions"><button type="button" onclick="selectAllVisibleProjects()">全選</button><button type="button" onclick="clearProjectSelection()">清除</button></div>'
+    + '<div class="proj-picker-actions"><button type="button" onclick="selectMyProjects()">只看我的</button><button type="button" onclick="selectAllVisibleProjects()">全選</button><button type="button" onclick="clearProjectSelection()">清除</button></div>'
     + '<div class="proj-picker-list">' + (listHTML || '<div style="padding:8px 10px;color:var(--t3);font-size:11px">無符合的標案</div>')
     + (pickerIdx ? '<div style="padding:4px 10px 6px;font-size:10px;color:var(--t3);border-top:1px solid var(--border)">共 ' + pickerIdx + ' 個標案可選</div>' : '')
     + '</div>'
@@ -14608,7 +14628,9 @@ function getActiveBlockedTaskItems() {
       }
     });
   });
-  return Object.values(byTask).sort(function(a, b) { return b.ts - a.ts; });
+  return Object.values(byTask).filter(function(item) {
+    return journalProjectInScope(item.projName);
+  }).sort(function(a, b) { return b.ts - a.ts; });
 }
 
 function renderBlockTaskCard(item) {
@@ -15029,18 +15051,27 @@ function collectJournalPersonData(rec, personName, opts) {
       journalRecId: findBlockSourceJournalId(id)
     };
   });
-  var total = done.length + doing.length + blocks.length + tomorrow.length;
-  var pct = total ? Math.round(done.length / total * 100) : 0;
-  var projects = groupJournalTasksByProject(done, doing, blocks, tomorrow);
+  var projects = groupJournalTasksByProject(done, doing, blocks, tomorrow).filter(function(proj) {
+    return journalProjectInScope(proj.name);
+  });
   var note = journalFreeNote(rec);
   var designCats = parseDesignCategories(rec);
   var designTotal = designCats.doing.length + designCats.done.length
     + designCats.block.length + designCats.tomorrow.length;
+  var doneCount = 0;
+  var total = 0;
+  projects.forEach(function(proj) {
+    (proj.workitems || []).forEach(function(wi) {
+      doneCount += (wi.done || []).length;
+      total += (wi.done || []).length + (wi.doing || []).length + (wi.blocks || []).length + (wi.tomorrow || []).length;
+    });
+  });
+  var pct = total ? Math.round(doneCount / total * 100) : 0;
   return {
     name: personName,
     projects: projects,
     note: note,
-    doneCount: done.length,
+    doneCount: doneCount,
     total: total,
     pct: pct,
     journalRecId: rec.record_id,
@@ -15322,10 +15353,13 @@ function renderJournalDashboard(area) {
   var noDataAtAll = !journalData.length;
   var kpi = { done: 0, doing: 0, block: 0, tomorrow: 0 };
   dayEntries.forEach(function(rec) {
-    kpi.done += getLinkIds(rec.fields['已完成今日任務']).length;
-    kpi.doing += getLinkIds(rec.fields['進行中任務']).length;
-    kpi.block += getLinkIds(rec.fields['卡關任務']).length;
-    kpi.tomorrow += getLinkIds(rec.fields['明日預計任務']).length;
+    function countScoped(key) {
+      return getLinkIds(rec.fields[key]).filter(taskIdInJournalScope).length;
+    }
+    kpi.done += countScoped('已完成今日任務');
+    kpi.doing += countScoped('進行中任務');
+    kpi.block += countScoped('卡關任務');
+    kpi.tomorrow += countScoped('明日預計任務');
   });
 
   var nameSet = {};
@@ -15375,6 +15409,7 @@ function renderJournalDashboard(area) {
 function renderJournalPage() {
   var area = document.getElementById('journal-page-list');
   if (!area) return;
+  syncJournalMineBtn();
   syncJournalDateInput();
   if (journalViewMode === 'block') {
     renderJournalBlockView(area);
@@ -19191,6 +19226,61 @@ function isProjectArchived(rec) {
 
 function isProjectVisible(rec) {
   return !isProjectArchived(rec);
+}
+
+function projectInMyScope(rec) {
+  if (!rec || isProjectArchived(rec)) return false;
+  if (!isPMRole() || isAdminRole()) return true;
+  if (isProjectMine(rec)) return true;
+  var wis = typeof getWorkitemsForProject === 'function' ? getWorkitemsForProject(rec) : [];
+  for (var i = 0; i < wis.length; i++) {
+    var wf = wis[i].fields || {};
+    if (personFieldIsMe(wf['負責夥伴']) || personFieldIsMe(wf['執行夥伴'])) return true;
+  }
+  var projName = (rec.fields && rec.fields['標案名稱']) || '';
+  for (var j = 0; j < tasksData.length; j++) {
+    if (!isTaskAssignedToMe(tasksData[j])) continue;
+    var ctx = getTaskContext(tasksData[j].record_id);
+    if (ctx && projName && ctx.projName === projName) return true;
+  }
+  return false;
+}
+
+function journalMineOnlyOn() {
+  try {
+    var v = localStorage.getItem('ximo-journal-mine-only');
+    if (v === null) return true;
+    return v === '1';
+  } catch (e) { return true; }
+}
+function toggleJournalMineOnly() {
+  try { localStorage.setItem('ximo-journal-mine-only', journalMineOnlyOn() ? '0' : '1'); } catch (e) {}
+  renderJournalPage();
+}
+function syncJournalMineBtn() {
+  var btn = document.getElementById('journal-mine-btn');
+  if (!btn) return;
+  var on = journalMineOnlyOn();
+  btn.classList.toggle('active', on);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+function projectByJournalName(name) {
+  var n = String(name || '').trim();
+  if (!n || n === '其他') return null;
+  return projectsData.find(function(p) { return (p.fields['標案名稱'] || '') === n; }) || null;
+}
+function journalProjectInScope(projName) {
+  if (!journalMineOnlyOn()) return true;
+  if (!isPMRole() || isAdminRole()) return true;
+  var rec = projectByJournalName(projName);
+  return !!(rec && projectInMyScope(rec));
+}
+function taskIdInJournalScope(taskId) {
+  if (!journalMineOnlyOn()) return true;
+  if (!isPMRole() || isAdminRole()) return true;
+  var ctx = getTaskContext(taskId);
+  if (!ctx) return false;
+  return journalProjectInScope(ctx.projName);
 }
 
 function normalizeWikiInputUrl(raw) {
