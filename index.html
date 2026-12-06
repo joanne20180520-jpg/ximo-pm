@@ -135,6 +135,10 @@ body.manual-open #tr{right:calc(8px + var(--rw) + min(440px,46vw))}
 .proj-picker-item input{flex-shrink:0;margin:0}
 .proj-picker-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .pl-cards{flex:1;min-height:0;overflow-y:auto}
+.td-cam-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 8px;padding:12px 14px;border:none;border-radius:var(--rs);background:#1a4a7a;color:#fff;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer;line-height:1.2}
+.td-cam-btn svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.td-cam-btn.is-busy{opacity:.55;pointer-events:none}
+.td-cam-btn.is-done{background:#2e7d32}
 .attach-dropzone{border:2px dashed var(--border);border-radius:var(--rs);padding:14px 10px;text-align:center;font-size:11px;color:var(--t3);cursor:pointer;transition:border-color .15s,background .15s}
 .attach-dropzone:hover,.attach-dropzone.dragover{border-color:#0891b2;background:#f0fdfa;color:var(--t2)}
 .attach-dropzone.is-uploading{opacity:.7;pointer-events:none;cursor:wait}
@@ -1616,6 +1620,8 @@ button.btn-loading::after{content:'…';margin-left:2px}
   </div>
 </div>
 
+<input type="file" id="task-cam-input" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true" onchange="onTaskCameraSelect(this.files)">
+
 <!-- 確認對話框（掛在 body 上，才會相對整個視窗置中） -->
 <div id="confirm-overlay" class="confirm-overlay" style="display:none">
   <div class="confirm-box">
@@ -1717,7 +1723,6 @@ button.btn-loading::after{content:'…';margin-left:2px}
       <div class="tl2" id="task-list-body">
         <div style="padding:12px;color:var(--t3);font-size:11px">載入中...</div>
       </div>
-      <input type="file" id="task-cam-input" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true" onchange="onTaskCameraSelect(this.files)">
     </div>
   </div>
 </div>
@@ -2041,6 +2046,10 @@ button.btn-loading::after{content:'…';margin-left:2px}
   <div class="fg"><label>進度狀態</label><select id="td-status"></select></div>
   <div class="fg">
     <label>附件</label>
+    <button type="button" class="td-cam-btn" id="td-cam-btn" onclick="openTaskDetailCamera(event)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 7.5L9.6 6h4.8l1.1 1.5H19a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1h3.5z"/><circle cx="12" cy="13" r="3.2"/></svg>
+      拍照
+    </button>
     <div class="attach-dropzone" id="td-attach-zone" onclick="if(event.target.id!=='td-attach-file')document.getElementById('td-attach-file').click()" ondragover="onTaskAttachDragOver(event)" ondragleave="onTaskAttachDragLeave(event)" ondrop="onTaskAttachDrop(event)">
       <input type="file" id="td-attach-file" multiple style="display:none" onchange="onTaskAttachSelect(this.files)">
       <span>點此上傳，或拖曳檔案到這裡</span>
@@ -5926,7 +5935,7 @@ function applyDetailPopupPermissions(popupId) {
   popup.querySelectorAll('.td-open-report').forEach(function(el) {
     el.style.display = pm ? '' : 'none';
   });
-  popup.querySelectorAll('.bdel-action').forEach(function(el) {
+  popup.querySelectorAll('.bdel-action, .td-cam-btn').forEach(function(el) {
     el.style.display = pm ? '' : 'none';
   });
 }
@@ -12537,6 +12546,17 @@ function openTaskCamera(btn, ev) {
   input.click();
 }
 
+function openTaskDetailCamera(ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  if (!isPMRole() || !currentTaskId) return;
+  taskCameraTaskId = currentTaskId;
+  taskCameraBtn = document.getElementById('td-cam-btn');
+  var input = document.getElementById('task-cam-input');
+  if (!input) return;
+  input.value = '';
+  input.click();
+}
+
 function onTaskCameraSelect(fileList) {
   var taskId = taskCameraTaskId;
   var btn = taskCameraBtn;
@@ -12559,7 +12579,9 @@ function onTaskCameraSelect(fileList) {
     var named = new File([prepared], photoName, { type: prepared.type || file.type || 'image/jpeg', lastModified: Date.now() });
     return postAttachmentUpload(named, 'tasks');
   }).then(function(res) {
-    var existing = normalizeTaskAttachments(ctx.f['附件']);
+    var existing = Array.isArray(taskPendingAttachments[taskId])
+      ? taskPendingAttachments[taskId].slice()
+      : normalizeTaskAttachments(ctx.f['附件']);
     var merged = existing.concat([{
       file_token: res.file_token,
       name: res.name || photoName,
