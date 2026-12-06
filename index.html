@@ -650,6 +650,7 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .dl-task-name{font-size:16px;font-weight:600;flex:0 0 auto;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dl-task-desc{font-size:14px;font-weight:500;color:#245a42;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dl-task-meta{font-size:14px;color:var(--t2);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.dl-row .j-photo-row{margin:8px 0 0}
 .dl-progress{font-size:14px;font-weight:700;color:var(--report);flex:0 0 auto;min-width:40px;text-align:right;line-height:32px}
 .dl-progress-wrap{position:relative;flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;height:32px;align-self:center;z-index:2}
 .dl-progress-btn{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:44px;height:32px;padding:0 7px;border:1px solid var(--c2);border-radius:4px;font-size:14px;font-weight:700;color:var(--c2);background:#eef4fc;font-family:inherit;cursor:pointer;line-height:1;box-sizing:border-box;white-space:nowrap}
@@ -14912,6 +14913,7 @@ function renderDailyLogTasks(preselectId) {
         row += '</div>';
         row += buildDailyProgressCellHtml(cat, resolveDailyLogRowProgressPct(null, it));
         row += '</div>';
+        if (!isDesign) row += dailyLogTaskPhotoHtml(it.id);
         row += '<div class="dl-row-actions">';
         row += buildDailyCatSelect(cat, isBlock);
         row += buildDailyTomorrowCheckbox(tomorrowChecked, cat);
@@ -14949,6 +14951,7 @@ function renderDailyLogTasks(preselectId) {
     html += '</div>';
   });
   area.innerHTML = html;
+  observeJournalPhotos(area);
   area.querySelectorAll('.dl-note').forEach(function(el) {
     el.addEventListener('keydown', function(ev) {
       // 避免 Enter 被外層快捷鍵吃掉；textarea 本身可換行
@@ -16084,6 +16087,34 @@ function journalRecordDayStart(rec) {
   var d = new Date(ts);
   d.setHours(0, 0, 0, 0);
   return d.getTime();
+}
+function getTaskPhotoAttachments(taskId) {
+  var rec = tasksData.find(function(t) { return t.record_id === taskId; });
+  var raw = rec && rec.fields ? rec.fields['附件'] : null;
+  return normalizeTaskAttachments(raw).filter(function(a) {
+    if (!a || !a.file_token) return false;
+    var name = String(a.name || '');
+    return isUploadImageFile({ type: '', name: name }) || /^照片-/.test(name);
+  });
+}
+function dailyLogTaskPhotoHtml(taskId) {
+  var photos = getTaskPhotoAttachments(taskId);
+  if (!photos.length) return '';
+  var html = '<div class="j-photo-row">';
+  photos.forEach(function(p, i) {
+    html += '<img class="j-photo-thumb" alt="" data-token="' + escAttr(p.file_token) + '" data-task="' + escAttr(taskId) + '" onclick="event.stopPropagation();openTaskPhotoLightbox(\'' + taskId + '\',' + i + ')">';
+  });
+  html += '</div>';
+  return html;
+}
+function openTaskPhotoLightbox(taskId, index) {
+  lightboxPhotos = getTaskPhotoAttachments(taskId);
+  lightboxTaskId = taskId;
+  lightboxIndex = index || 0;
+  var box = document.getElementById('photo-lightbox');
+  if (!box || !lightboxPhotos.length) return;
+  box.hidden = false;
+  showLightboxPhoto();
 }
 function getTaskPhotosForDay(taskId, dayStartMs) {
   var rec = tasksData.find(function(t) { return t.record_id === taskId; });
