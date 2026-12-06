@@ -471,6 +471,7 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .qp-n{font-size:16px;font-weight:650}
 .qp-m{display:block;color:var(--t3);font-size:14px;margin-top:2px}
 .qp-group{font-size:13px;color:var(--t3);padding:8px 2px 2px}
+.qp-new-task{display:block;width:100%;margin-top:8px;padding:10px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-size:15px;font-weight:700;font-family:inherit}
 .qp-actions{display:flex;gap:8px;margin-top:10px}
 .qp-actions button{flex:1;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--sf2);font-size:14px}
 .qp-empty{color:var(--t3);font-size:14px;padding:8px 0}
@@ -2087,7 +2088,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
 
 <div class="po" id="pp-work"><div class="pp ppw"><div class="pph"><h3>建立標案的工作項目</h3><button class="ppc" onclick="cl('pp-work')">✕</button></div><div class="ppb"><div class="fg"><label>標案</label><select id="nw-proj" onchange="onNwProjChange()"></select></div><div class="wi-row-hdr"><span>工作項目名稱</span><span>開始日期</span><span>結束日期</span><span>負責夥伴</span><span>執行夥伴</span><span>可用成本</span><span>權重</span></div><div class="slist" id="sl"></div><p id="nw-wi-weight-remain" class="proc-wi-remain" style="margin:4px 0 8px"></p><button class="bads" onclick="addS()">＋ 新增工作項目</button></div><div class="ppf"><button class="bcan" onclick="cl('pp-work')">取消</button><button class="bpri" onclick="saveWorkItems()">新增</button></div></div></div>
 
-<div class="po" id="pp-task"><div class="pp"><div class="pph"><h3>建立新任務</h3><button class="ppc" onclick="cl('pp-task')">✕</button></div><div class="ppb"><div class="fg"><label>任務名稱</label><textarea id="nt-name" rows="2" placeholder="拜訪OO茶主"></textarea></div><div class="fg"><label>任務說明</label><input type="text" id="nt-desc" placeholder="補充說明（選填）"></div><div class="fg"><label>負責人</label><select id="nt-assignee" data-members></select></div><div class="fg"><label>所屬工作項目</label><select id="nt-wi"></select></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:11px"><div class="fg" style="margin:0"><label>開始日期</label><input type="date" id="nt-start"></div><div class="fg" style="margin:0"><label>預計完成日</label><input type="date" id="nt-due"></div></div><div class="fg"><label>進度狀態</label><select id="nt-status"></select></div></div><div class="ppf"><button class="bcan" onclick="cl('pp-task')">取消</button><button class="bpri" onclick="saveTask()">新增</button></div></div></div>
+<div class="po" id="pp-task"><div class="pp"><div class="pph"><h3>建立新任務</h3><button class="ppc" onclick="closeNewTaskPopup()">✕</button></div><div class="ppb"><div id="nt-photo-note" style="display:none;margin:0 0 12px;padding:8px 10px;background:#eef4fc;border-radius:8px;font-size:14px;color:#1a4a7a"></div><div class="fg"><label>任務名稱</label><textarea id="nt-name" rows="2" placeholder="拜訪OO茶主"></textarea></div><div class="fg"><label>任務說明</label><input type="text" id="nt-desc" placeholder="補充說明（選填）"></div><div class="fg"><label>負責人</label><select id="nt-assignee" data-members></select></div><div class="fg"><label>所屬工作項目</label><select id="nt-wi"></select></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:11px"><div class="fg" style="margin:0"><label>開始日期</label><input type="date" id="nt-start"></div><div class="fg" style="margin:0"><label>預計完成日</label><input type="date" id="nt-due"></div></div><div class="fg"><label>進度狀態</label><select id="nt-status"></select></div></div><div class="ppf"><button class="bcan" onclick="closeNewTaskPopup()">取消</button><button class="bpri" onclick="saveTask()">新增</button></div></div></div>
 
 <div class="po" id="pp-td"><div class="pp"><div class="pph pph-report" id="td-header"><h3 id="td-title">任務詳情</h3><div class="td-hdr-actions"><button type="button" class="td-open-report" onclick="openDailyLogFromTask()">開啟今日回報表</button><button type="button" class="ppc" onclick="cl('pp-td')">✕</button></div></div><div class="ppb">
   <div id="td-proj-tag" class="td-proj"></div>
@@ -2437,6 +2438,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
     <div class="qp-title">這些照片是哪個任務？</div>
     <input class="qp-search" id="qp-search" placeholder="搜尋任務" oninput="onQuickPhotoSearch(this.value)">
     <div id="qp-cands"></div>
+    <button type="button" class="qp-new-task" onclick="openNewTaskForQuickPhotos()">＋ 新增任務（照片會附上）</button>
     <div class="qp-actions">
       <button type="button" onclick="toggleQuickPhotoAll()">看全部</button>
       <button type="button" onclick="deferQuickPhotos()">稍後再歸類</button>
@@ -13407,7 +13409,35 @@ function ensureTaskInTodayJournal(taskId) {
   var req = rec ? apiPut('journal', rec.record_id, fields) : apiPost('journal', fields);
   return req.then(function() { return syncTables(['journal']); });
 }
-function commitQuickPhotos(taskId, fileList) {
+var quickPhotoAttachOnCreate = false;
+function hideNewTaskPhotoNote() {
+  var note = document.getElementById('nt-photo-note');
+  if (note) { note.style.display = 'none'; note.textContent = ''; }
+}
+function openNewTaskForQuickPhotos() {
+  if (!isPMRole()) { alert('僅 PM 或管理員可新增任務'); return; }
+  if (!quickPhotoBatch.length) return;
+  quickPhotoAttachOnCreate = true;
+  var sheet = document.getElementById('qp-sheet');
+  if (sheet) sheet.hidden = true;
+  openPopup('pp-task');
+  var assignee = document.getElementById('nt-assignee');
+  if (assignee) selectLoginUserAsPm(assignee);
+  var note = document.getElementById('nt-photo-note');
+  if (note) {
+    note.style.display = 'block';
+    note.textContent = '儲存後，這 ' + quickPhotoBatch.length + ' 張照片會附在這個新任務上';
+  }
+}
+function closeNewTaskPopup() {
+  var reopen = quickPhotoAttachOnCreate;
+  quickPhotoAttachOnCreate = false;
+  hideNewTaskPhotoNote();
+  cl('pp-task');
+  if (reopen && quickPhotoBatch.length) openQuickPhotoSheet();
+}
+function commitQuickPhotos(taskId, fileList, opts) {
+  opts = opts || {};
   if (quickPhotoBusy) return;
   var fromBatch = !fileList;
   var items = fromBatch ? quickPhotoBatch.slice() : Array.prototype.map.call(fileList, function(file, i) {
@@ -13418,7 +13448,7 @@ function commitQuickPhotos(taskId, fileList) {
   if (!taskId || !items.length) return;
   var ctx = getTaskContext(taskId);
   if (!ctx) { alert('找不到此任務'); return; }
-  if (!requireEditableTask(ctx.rec)) return;
+  if (!opts.skipPerm && !requireEditableTask(ctx.rec)) return;
   quickPhotoBusy = true;
   if (!Array.isArray(taskPendingAttachments[taskId])) {
     taskPendingAttachments[taskId] = normalizeTaskAttachments(ctx.f['附件']);
@@ -22687,6 +22717,9 @@ function saveTask() {
   var status = document.getElementById('nt-status').value;
   if (!name) { alert('請填寫任務名稱'); return; }
   if (!wiId) { alert('請選擇工作項目'); return; }
+  var photoItems = (quickPhotoAttachOnCreate && quickPhotoBatch.length) ? quickPhotoBatch.slice() : null;
+  quickPhotoAttachOnCreate = false;
+  hideNewTaskPhotoNote();
 
   var fields = {
     '任務名稱': name,
@@ -22704,7 +22737,23 @@ function saveTask() {
   document.getElementById('nt-name').value = '';
   var ntDesc = document.getElementById('nt-desc');
   if (ntDesc) ntDesc.value = '';
-  optimisticCreate('tasks', fields, { failMsg: '新增失敗' }).catch(function() {});
+  optimisticCreate('tasks', fields, { failMsg: '新增失敗', skipSync: !!photoItems }).then(function(res) {
+    if (!photoItems || !photoItems.length) return;
+    var id = extractClientRecordId(res);
+    if (!id || isTempRecordId(id)) {
+      quickPhotoBatch = photoItems;
+      openQuickPhotoSheet();
+      alert('任務已建立，但還沒拿到編號，照片先留在這裡');
+      return;
+    }
+    quickPhotoBatch = photoItems;
+    commitQuickPhotos(id, null, { skipPerm: true });
+  }).catch(function() {
+    if (photoItems && photoItems.length) {
+      quickPhotoBatch = photoItems;
+      openQuickPhotoSheet();
+    }
+  });
 }
 
 function saveExpense() {
