@@ -1683,13 +1683,13 @@ button.btn-loading::after{content:'…';margin-left:2px}
   <div class="logo">璽墨</div>
   <nav class="topnav">
     <button class="tbar-tab active" onclick="sw(this,'pg-s')">時程管理</button>
-    <button class="tbar-tab" onclick="sw(this,'pg-tm')">任務管理</button>
-    <button class="tbar-tab" onclick="sw(this,'pg-ms')">履約</button>
-    <button class="tbar-tab" onclick="sw(this,'pg-b')">費用管理</button>
-    <button class="tbar-tab" onclick="sw(this,'pg-e')">支出明細</button>
-    <button class="tbar-tab" onclick="sw(this,'pg-p')">付款申請</button>
     <button class="tbar-tab" onclick="sw(this,'pg-d')">設計任務單</button>
+    <button class="tbar-tab" onclick="sw(this,'pg-p')">付款申請</button>
+    <button class="tbar-tab" onclick="sw(this,'pg-ms')">履約請款</button>
     <button class="tbar-tab" onclick="sw(this,'pg-journal')">日誌</button>
+    <button class="tbar-tab" onclick="sw(this,'pg-tm')">任務管理</button>
+    <button class="tbar-tab" onclick="sw(this,'pg-b')">標案費用</button>
+    <button class="tbar-tab" onclick="sw(this,'pg-e')">支出明細</button>
     <button class="tbar-tab" onclick="sw(this,'pg-ai')">AI分析</button>
     <button class="tbar-tab" onclick="sw(this,'pg-ddel')">刪除紀錄</button>
   </nav>
@@ -2828,10 +2828,12 @@ var DEEP_LINK_PAGES = {
   milestones: 'pg-ms',
   milestone: 'pg-ms',
   '履約': 'pg-ms',
+  '履約請款': 'pg-ms',
   '履約里程碑': 'pg-ms',
   // 費用管理（預算）
   budget: 'pg-b',
   '費用管理': 'pg-b',
+  '標案費用': 'pg-b',
   '費用': 'pg-b',
   '預算': 'pg-b',
   // 支出明細
@@ -2847,6 +2849,7 @@ var DEEP_LINK_PAGES = {
   design: 'pg-d',
   designs: 'pg-d',
   '設計任務單': 'pg-d',
+  '設計任務': 'pg-d',
   '設計': 'pg-d',
   '刪除紀錄': 'pg-ddel',
   '設計刪除紀錄': 'pg-ddel',
