@@ -166,7 +166,6 @@ body.manual-open #tr{right:calc(8px + var(--rw) + min(440px,46vw))}
 .si:hover{background:var(--sf2)}
 .si .bdel{background:transparent;color:var(--t3);opacity:0}
 .si:hover .bdel{opacity:1}
-body.role-pm-limited #pl-projects .bdel{display:none !important}
 body.role-admin #pl-projects .si .bdel{opacity:1}
 .si .bdel:hover{color:#c0392b;background:rgba(192,57,43,.12)}
 .si .bdel[title="修改工作項目"]:hover{color:var(--c2);background:rgba(26,74,122,.1)}
@@ -2791,7 +2790,6 @@ function sw(btn,id){
   if(id==='pg-d') {
     if (!deferredDataReady && !isDesignerLikeRole()) loadDeferredTables({ silent: true });
     renderDesigns();
-    refreshApprovedDeleteNotices();
   }
   if(id==='pg-ddel') {
     loadAndRenderDesignDeleteLogs();
@@ -4102,7 +4100,7 @@ function applyProcurementParse(parsed) {
   document.getElementById('np-start').value = '';
   document.getElementById('np-end').value = '';
   var pmSel = document.getElementById('np-pm');
-  if (pmSel && pmSel.options.length) pmSel.selectedIndex = 0;
+  if (pmSel && pmSel.options.length) selectLoginUserAsPm(pmSel);
   parsedProjWorkItems = parsed.workItems.length ? parsed.workItems.slice() : [];
   parsedProjWorkItems.forEach(normalizeProjWiItem);
   showProcPreview();
@@ -4478,7 +4476,7 @@ function resetProcProjModal() {
     if (el) el.value = '';
   });
   var pmSel = document.getElementById('np-pm');
-  if (pmSel && pmSel.options.length) pmSel.selectedIndex = 0;
+  if (pmSel && pmSel.options.length) selectLoginUserAsPm(pmSel);
   var box = document.getElementById('np-workitems');
   if (box) box.innerHTML = '';
   var fu = document.getElementById('fu');
@@ -7138,6 +7136,57 @@ function requireEditableTask(taskRec) {
   alert(OTHER_PROJECT_MSG);
   return false;
 }
+function canManageProject(projRec) {
+  if (isAdminRole()) return true;
+  if (!projRec || !projRec.fields) return false;
+  if (!personNameRaw(projRec.fields['主PM']) && !getPersonOpenId(projRec.fields['主PM'])) return false;
+  return isProjectMine(projRec);
+}
+function canManageWorkitem(wiRec) {
+  if (!wiRec) return false;
+  var proj = typeof getProjectForWorkItem === 'function' ? getProjectForWorkItem(wiRec) : null;
+  return canManageProject(proj);
+}
+function projectOfTask(taskRec) {
+  if (!taskRec || !taskRec.fields) return null;
+  var wiIds = getLinkIds(taskRec.fields['所屬工作項目']);
+  var wi = wiIds[0] ? workitemsData.find(function(w) { return w.record_id === wiIds[0]; }) : null;
+  return wi && typeof getProjectForWorkItem === 'function' ? getProjectForWorkItem(wi) : null;
+}
+function canDeleteTask(taskRec) {
+  if (!taskRec || !taskRec.fields) return false;
+  if (typeof isTaskRecordCompleted === 'function' && isTaskRecordCompleted(taskRec)) return false;
+  var ctx = typeof getTaskContext === 'function' ? getTaskContext(taskRec.record_id) : null;
+  if (ctx && ctx.progress >= 100) return false;
+  if (isAdminRole()) return true;
+  if (personFieldIsMe(taskRec.fields['負責人'])) return true;
+  return canManageProject(projectOfTask(taskRec));
+}
+function canDeleteDesign(designRec) {
+  if (!designRec || !designRec.fields) return false;
+  if (isAdminRole()) return true;
+  if (personFieldIsMe(designRec.fields['負責PM'])) return true;
+  return canManageProject(projectOfTask({ fields: { '所屬工作項目': designRec.fields['所屬工作項目'] }, record_id: '' }));
+}
+function requireManageProject(projRec) {
+  if (canManageProject(projRec)) return true;
+  alert(!projRec || (!personNameRaw(projRec.fields && projRec.fields['主PM']) && !getPersonOpenId(projRec.fields && projRec.fields['主PM']))
+    ? '尚未指定主PM，只有管理員可以管理'
+    : OTHER_PROJECT_MSG);
+  return false;
+}
+function selectLoginUserAsPm(sel) {
+  if (!sel) return;
+  var user = typeof getLoginLarkPerson === 'function' ? getLoginLarkPerson() : null;
+  if (user) selectMemberOption(sel, user);
+  if (sel.selectedIndex < 0 && sel.options.length) sel.selectedIndex = 0;
+}
+function showProjectsMissingPm() {
+  var names = projectsData.filter(function(p) {
+    return isProjectVisible(p) && !personName(p.fields['主PM']);
+  }).map(function(p) { return p.fields['標案名稱'] || '未命名'; });
+  alert(names.length ? ('尚未指定主PM：\n' + names.join('\n')) : '每個標案都已有主PM');
+}
 function workitemsForEditor() {
   if (!isPMRole() || isAdminRole()) return workitemsData;
   return workitemsData.filter(function(w) { return isWorkitemMine(w); });
@@ -8715,7 +8764,8 @@ function buildProjectCardHtml(rec, color) {
   var name = f['標案名稱'] || '未命名';
   var pmName = personName(f['主PM']);
   var progress = getProjectProgressPct(rec);
-  var meta = pmName || '';
+    var pmEmpty = !personName(f['主PM']);
+  var meta = pmEmpty ? '尚未指定主PM' : (pmName || '');
   var workitems = getWorkitemsForProject(rec);
   var isOpen = !!expandedProjectIds[rec.record_id];
   var subHTML = '';
@@ -8730,10 +8780,10 @@ function buildProjectCardHtml(rec, color) {
     if (wiStart && wiEnd) dateStr = fmt(wiStart.getTime()) + '–' + fmt(wiEnd.getTime());
     else if (wiEnd) dateStr = fmt(wiEnd.getTime());
     else if (wiStart) dateStr = fmt(wiStart.getTime()) + '–';
-    subHTML += '<div class="si"' + (canManageProjects() ? ' onclick="openEditWorkItem(\'' + wi.record_id + '\')" title="點擊編輯工作項目"' : '') + '>'
+    subHTML += '<div class="si"' + (canManageWorkitem(wi) ? ' onclick="openEditWorkItem(\'' + wi.record_id + '\')" title="點擊編輯工作項目"' : '') + '>'
       + '<div class="si-row"><span class="si-name">' + escHtml(wName) + '</span>'
       + (weightStr ? '<span class="si-weight" title="進度／權重（—＝尚未分配權重）">' + weightStr + '</span>' : '')
-      + (canManageProjects()
+      + (canManageWorkitem(wi)
         ? ('<button type="button" class="bdel" title="修改工作項目" style="margin-right:2px" onclick="event.stopPropagation();openEditWorkItem(\'' + wi.record_id + '\')">✎</button>'
           + '<button type="button" class="bdel" title="刪除工作項目" onclick="event.stopPropagation();deleteWorkItem(\'' + wi.record_id + '\',\'' + escAttr(wName).replace(/'/g, "\\'") + '\')">×</button>')
         : '')
@@ -8756,7 +8806,7 @@ function buildProjectCardHtml(rec, color) {
       var pending = getMilestones(rec.record_id).filter(function(m) { return !m.taskIds || !m.taskIds.length; }).length;
       return '<button type="button" class="ms-proj-btn" title="履約里程碑" onclick="event.stopPropagation();openMilestonesForProject(\'' + rec.record_id + '\')">履約' + (pending ? (' ' + pending) : '') + '</button>';
     })()
-    + (canManageProjects()
+    + (canManageProject(rec)
       ? ('<button type="button" class="bdel" title="修改標案" onclick="event.stopPropagation();openEditProject(\'' + rec.record_id + '\')">✎</button>'
         + '<button type="button" class="bdel" title="刪除標案" onclick="event.stopPropagation();deleteProject(\'' + rec.record_id + '\',\'' + escAttr(name).replace(/'/g, "\\'") + '\')">×</button>')
       : '')
@@ -8795,7 +8845,9 @@ function buildProjectPickerDropdownHTML(rootId) {
     + '<span>' + escHtml(btnLabel) + '</span><span style="font-size:9px;opacity:.7">' + (projectPickerOpen ? '▲' : '▼') + '</span></button>'
     + '<div class="proj-picker-panel' + panelHidden + '" onclick="event.stopPropagation()">'
     + '<div class="proj-picker-search"><input type="text" placeholder="搜尋標案…" value="' + escAttr(searchVal) + '" oninput="onProjectPickerSearch(this.value)"></div>'
-    + '<div class="proj-picker-actions"><button type="button" onclick="selectMyProjects()">只看我的</button><button type="button" onclick="selectAllVisibleProjects()">全選</button><button type="button" onclick="clearProjectSelection()">清除</button></div>'
+    + '<div class="proj-picker-actions"><button type="button" onclick="selectMyProjects()">只看我的</button><button type="button" onclick="selectAllVisibleProjects()">全選</button><button type="button" onclick="clearProjectSelection()">清除</button>'
+    + (isAdminRole() ? '<button type="button" onclick="showProjectsMissingPm()">未指定主PM</button>' : '')
+    + '</div>'
     + '<div class="proj-picker-list">' + (listHTML || '<div style="padding:8px 10px;color:var(--t3);font-size:11px">無符合的標案</div>')
     + (pickerIdx ? '<div style="padding:4px 10px 6px;font-size:10px;color:var(--t3);border-top:1px solid var(--border)">共 ' + pickerIdx + ' 個標案可選</div>' : '')
     + '</div>'
@@ -8980,7 +9032,7 @@ function renderTaskRow(t, opts) {
   var taskRec = tasksData.find(function(r) { return r.record_id === t.id; });
   var html = '';
   html += '<div class="ti ti-' + kind + (compact ? ' ti-compact' : '') + '" data-proj="' + escAttr(t.projName) + '" data-kind="' + kind + '" onclick="openTaskDetail(\'' + t.id + '\')">';
-  if (canEditTask(taskRec) && kind !== 'done') {
+  if (canDeleteTask(taskRec) && kind !== 'done') {
     html += '<button type="button" class="bdel" title="刪除任務" onclick="event.stopPropagation();deleteTask(\'' + t.id + '\',\'' + escAttr(t.name).replace(/'/g, "\\'") + '\')">×</button>';
   }
   html += '<div class="tn">' + formatTaskNameHtml(t.name) + '</div>';
@@ -9371,7 +9423,7 @@ function renderTeamPanel() {
   }
   var groupByAssignee = effectiveScope === 'all';
   var html = '';
-  if (isAdminRole()) html += renderDesignDeleteQueue('review');
+  if (isAdminRole()) html += '';
   html += renderTodoSection('已逾期', 'overdue', buckets.overdue, '無逾期任務', true);
   html += renderTodoSection('今日到期', 'today', buckets.today, '今日無到期任務', groupByAssignee);
   html += renderTodoSection('三天內到期', 'soon', buckets.soon, '三天內無到期任務', groupByAssignee);
@@ -10123,7 +10175,7 @@ function renderGanttFromData() {
     var card = document.createElement('div');
     card.className = 'gc';
     var canProj = isAdminRole() || canEditProject(rec);
-    var canStatus = isProjectMine(rec);
+    var canStatus = canManageProject(rec);
     var pmActions = isPMRole()
       ? (canStatus
           ? '<select class="gtb-status" data-prev="'+escAttr(projStatus)+'" onchange="onGanttProjStatusChange(\''+rec.record_id+'\', this)">'+statusOpts+'</select>'
@@ -11543,7 +11595,7 @@ function removeMilestonePlanTaskRow(btn) {
 var milestoneApplyingBusy = {};
 function markMilestoneApplying(msId) {
   var projGate = projectsData.find(function(p) { return p.record_id === milestonePageProjId; });
-  if (milestonePageProjId && !requireEditableProject(projGate)) return;
+  if (milestonePageProjId && !requireManageProject(projGate)) return;
   if (!milestonePageProjId || !msId) return;
   if (milestoneApplyingBusy[msId]) return;
   var ms = getMilestones(milestonePageProjId).find(function(m) { return m.id === msId; });
@@ -11613,7 +11665,7 @@ function onMilestonePayModeChange() {
 
 function openMilestoneEditor(msId) {
   var projGate = projectsData.find(function(p) { return p.record_id === milestonePageProjId; });
-  if (milestonePageProjId && !requireEditableProject(projGate)) return;
+  if (milestonePageProjId && !requireManageProject(projGate)) return;
   if (!milestonePageProjId) {
     alert('請先選擇標案');
     return;
@@ -11668,7 +11720,7 @@ function openMilestoneEditor(msId) {
 
 function saveMilestone() {
   var projGate = projectsData.find(function(p) { return p.record_id === milestonePageProjId; });
-  if (milestonePageProjId && !requireEditableProject(projGate)) return;
+  if (milestonePageProjId && !requireManageProject(projGate)) return;
   if (!milestonePageProjId) return;
   var name = document.getElementById('ms-name').value.trim();
   if (!name) { alert('請填寫請款期數'); return; }
@@ -11759,7 +11811,7 @@ function saveMilestone() {
 
 function deleteMilestoneFromEditor() {
   var projGate = projectsData.find(function(p) { return p.record_id === milestonePageProjId; });
-  if (milestonePageProjId && !requireEditableProject(projGate)) return;
+  if (milestonePageProjId && !requireManageProject(projGate)) return;
   if (!milestonePageProjId || !editingMilestoneId) return;
   var list = getMilestones(milestonePageProjId);
   var idx = -1;
@@ -11888,7 +11940,7 @@ function generateTasksForMilestone(msId) {
 
 function openGenerateTasksPreview(ids) {
   var projGate = projectsData.find(function(p) { return p.record_id === milestonePageProjId; });
-  if (milestonePageProjId && !requireEditableProject(projGate)) return;
+  if (milestonePageProjId && !requireManageProject(projGate)) return;
   if (!milestonePageProjId) { alert('請先選擇標案'); return; }
   var list = getMilestones(milestonePageProjId);
   var targets = list.filter(function(ms) {
@@ -11976,7 +12028,7 @@ function resolveWorkItemIdForMilestoneGroup(proj, group) {
 
 function confirmGenerateTasks() {
   var projGate = projectsData.find(function(p) { return p.record_id === milestonePageProjId; });
-  if (milestonePageProjId && !requireEditableProject(projGate)) return;
+  if (milestonePageProjId && !requireManageProject(projGate)) return;
   if (!milestonePageProjId || !msGenerateIds.length) return;
   var proj = projectsData.find(function(p) { return p.record_id === milestonePageProjId; });
   if (!proj) return;
@@ -19055,7 +19107,8 @@ function renderDesignTaskRows(d, colCount, showProgress, showDesignStatus, hideP
   var designEmpty = selectedProjectIds.size
     ? '所選標案尚無設計任務'
     : (isPMRole() ? '請從左側選擇要顯示的標案' : '請先在上方篩選要顯示的標案');
-  var queue = (canReviewDesignDelete() ? renderDesignDeleteQueue('review') : '') + renderDesignDeleteQueue('result');
+  var oldPending = isAdminRole() && designsData.some(function(r) { return designDeleteStatus(r.fields) === '待審核'; });
+  var queue = oldPending ? ('<div class="des-del-banner">還有舊的刪除申請，請先處理完。</div>' + renderDesignDeleteQueue('review')) : '';
   area.innerHTML = queue + (html || '<div style="padding:20px;color:var(--t3);text-align:center">' + designEmpty + '</div>');
   syncDesignDeleteChrome();
 }
@@ -19640,10 +19693,14 @@ function apiPut(table, recordId, fields) {
   });
 }
 
+var pendingDesignDeleteReason = '';
 function apiDelete(table, recordId) {
   var tok = getUserAccessToken();
   var url = API + '?table=' + table + '&recordId=' + recordId;
-  if (tok) url += '&userAccessToken=' + encodeURIComponent(tok);
+  if (table === 'designs' && pendingDesignDeleteReason) {
+    url += '&reason=' + encodeURIComponent(pendingDesignDeleteReason);
+    pendingDesignDeleteReason = '';
+  }
   return fetch(url, {
     method: 'DELETE',
     headers: tok ? { 'X-User-Access-Token': tok } : {}
@@ -20100,7 +20157,7 @@ function onGanttProjStatusChange(projId, sel) {
   var status = sel.value;
   var rec = projectsData.find(function(p) { return p.record_id === projId; });
   var prev = normalizeProjectStatus(rec ? rec.fields['狀態'] : '');
-  if (!isProjectMine(rec)) {
+  if (!canManageProject(rec)) {
     sel.value = prev;
     alert(OTHER_PROJECT_MSG);
     return;
@@ -21148,7 +21205,7 @@ function openEditExpense(expId) {
   if (!rec) return;
   var projIds = getExpenseProjIds(rec.fields || {});
   var projRec = projIds[0] ? projectsData.find(function(p) { return p.record_id === projIds[0]; }) : null;
-  if (!requireEditableProject(projRec)) return;
+  if (!requireManageProject(projRec)) return;
   editingExpenseId = expId;
   var f = rec.fields || {};
   refreshFormSelects();
@@ -21182,7 +21239,7 @@ function saveEditExpense() {
   if (!editingExpenseId) return;
   var projIdEarly = document.getElementById('ee-proj').value;
   var projEarly = projectsData.find(function(p) { return p.record_id === projIdEarly; });
-  if (!requireEditableProject(projEarly)) return;
+  if (!requireManageProject(projEarly)) return;
   var name = document.getElementById('ee-name').value.trim();
   var projId = document.getElementById('ee-proj').value;
   var wiId = document.getElementById('ee-wi').value;
@@ -21238,9 +21295,9 @@ function onNwProjChange() {
 }
 
 function openEditWorkItem(wiId) {
-  if (!canManageProjects()) { alert('僅管理員可修改工作項目'); return; }
   var rec = workitemsData.find(function(r){ return r.record_id === wiId; });
   if (!rec) return;
+  if (!requireManageProject(getProjectForWorkItem(rec))) return;
   editingWiId = wiId;
   var f = rec.fields;
   refreshEditSelects();
@@ -21262,12 +21319,13 @@ function openEditWorkItem(wiId) {
     hint.textContent = cts ? ('標案合約開始日：' + fmtDate(cts)) : '標案未設定合約開始日';
   }
   var delBtn = document.getElementById('ew-del-btn');
-  if (delBtn) delBtn.style.display = canManageProjects() ? '' : 'none';
+  if (delBtn) delBtn.style.display = canManageWorkitem(rec) ? '' : 'none';
   op('pp-edit-wi');
 }
 
 function deleteWorkItemFromEdit() {
-  if (!canManageProjects()) { alert('僅管理員可刪除工作項目'); return; }
+  var rec = workitemsData.find(function(r){ return r.record_id === editingWiId; });
+  if (!requireManageProject(rec ? getProjectForWorkItem(rec) : null)) return;
   if (!editingWiId) return;
   var rec = workitemsData.find(function(r){ return r.record_id === editingWiId; });
   var name = (rec && rec.fields && rec.fields['工作項目名稱']) || (document.getElementById('ew-name') && document.getElementById('ew-name').value) || '未命名';
@@ -21292,7 +21350,8 @@ function deleteWorkItemFromEdit() {
 }
 
 function saveEditWorkItem() {
-  if (!canManageProjects()) { alert('僅管理員可修改工作項目'); return; }
+  var rec = workitemsData.find(function(r){ return r.record_id === editingWiId; });
+  if (!requireManageProject(rec ? getProjectForWorkItem(rec) : null)) return;
   if (!editingWiId) return;
   var rec = workitemsData.find(function(r){ return r.record_id === editingWiId; });
   var oldFields = rec ? {
@@ -21342,15 +21401,16 @@ function saveEditWorkItem() {
 }
 
 function openEditProject(projId) {
-  if (!canManageProjects()) { alert('僅管理員可修改標案'); return; }
   var rec = projectsData.find(function(r){ return r.record_id === projId; });
   if (!rec) return;
+  if (!requireManageProject(rec)) return;
   editingProjId = projId;
   var f = rec.fields;
   refreshEditSelects();
   document.getElementById('ep-name').value = f['標案名稱'] || '';
   var pmSel = document.getElementById('ep-pm');
   selectMemberOption(pmSel, f['主PM']);
+  if (pmSel) pmSel.disabled = !(isAdminRole() || personFieldIsMe(f['主PM']));
   document.getElementById('ep-start').value = f['合約開始日'] ? tsToDateInput(f['合約開始日']) : '';
   document.getElementById('ep-end').value = f['合約結束日'] ? tsToDateInput(f['合約結束日']) : '';
   document.getElementById('ep-amount').value = f['合約金額'] ? 'NT$' + Math.round(f['合約金額']).toLocaleString() : '';
@@ -21359,7 +21419,8 @@ function openEditProject(projId) {
 }
 
 function saveEditProject() {
-  if (!canManageProjects()) { alert('僅管理員可修改標案'); return; }
+  var rec = projectsData.find(function(r){ return r.record_id === editingProjId; });
+  if (!requireManageProject(rec)) return;
   if (!editingProjId) return;
   var rec = projectsData.find(function(r){ return r.record_id === editingProjId; });
   var oldFields = rec ? {
@@ -21388,10 +21449,13 @@ function saveEditProject() {
   }
   var wikiFolder = (document.getElementById('ep-wiki-folder').value || '').trim();
   setWikiFolderField(fields, wikiFolder);
+  var pmSelNow = document.getElementById('ep-pm');
+  var pmLabel = pmSelNow && pmSelNow.selectedIndex >= 0 ? pmSelNow.options[pmSelNow.selectedIndex].text : '';
+  var transferring = rec && personFieldIsMe(rec.fields['主PM']) && pmLabel && !namesMatch(pmLabel, personName(rec.fields['主PM']));
   showConfirm({
     type: 'edit',
-    title: '確認修改標案',
-    body: '確定要儲存這筆修改嗎？<br><span class="confirm-name">「' + name + '」</span>',
+    title: transferring ? '轉交標案' : '確認修改標案',
+    body: (transferring ? '轉交後你將無法再修改這個標案。' : '確定要儲存這筆修改嗎？') + '<br><span class="confirm-name">「' + name + '」</span>',
     okText: '儲存',
     onOk: function() {
       if (oldFields) undoStack.push({ type: 'update', table: 'projects', recordId: editingProjId, data: oldFields });
@@ -21412,9 +21476,31 @@ function refreshEditSelects() {
   if (tdWi) fillTaskDetailWiSelect(tdWi);
 }
 
+function projectHasSettledMoney(projId) {
+  var settledExp = expensesData.some(function(r) {
+    if (getExpenseProjIds(r.fields || {}).indexOf(projId) < 0) return false;
+    var s = (r.fields && r.fields['狀態']) || '';
+    return s === '已合銷' || s === '已核銷';
+  });
+  if (settledExp) return true;
+  return (paymentsData || []).some(function(r) {
+    if (getLinkIds((r.fields || {})['所屬標案']).indexOf(projId) < 0) return false;
+    return isListedPaymentRecord(r);
+  });
+}
 function deleteProject(id, name) {
-  if (!canManageProjects()) { alert('僅管理員可刪除標案'); return; }
   var rec = projectsData.find(function(r){ return r.record_id === id; });
+  if (!requireManageProject(rec)) return;
+  if (projectHasSettledMoney(id) && !isAdminRole()) {
+    alert('這個標案已有已核銷支出或已送出的付款，只有管理員可以刪除');
+    return;
+  }
+  var typed = window.prompt('請輸入標案名稱以確認刪除', '');
+  if (typed == null) return;
+  if (String(typed).trim() !== String(name || '').trim()) {
+    alert('名稱不相符，沒有刪除');
+    return;
+  }
   showConfirm({
     type: 'del',
     title: '刪除標案',
@@ -21433,8 +21519,8 @@ function deleteProject(id, name) {
 }
 
 function deleteWorkItem(id, name) {
-  if (!canManageProjects()) { alert('僅管理員可刪除工作項目'); return; }
   var rec = workitemsData.find(function(r){ return r.record_id === id; });
+  if (!requireManageProject(rec ? getProjectForWorkItem(rec) : null)) return;
   showConfirm({
     type: 'del',
     title: '刪除工作項目',
@@ -21465,9 +21551,8 @@ function deleteTask(id, name) {
     return;
   }
   var rec = tasksData.find(function(r){ return r.record_id === id; });
-  if (!requireEditableTask(rec)) return;
-  if (isTaskRecordCompleted(rec)) {
-    showConfirm({ type: 'edit', title: '無法刪除', body: '已完成的任務不能刪除。', okText: '知道了', hideCancel: true, onOk: function() {} });
+  if (!canDeleteTask(rec)) {
+    alert(isTaskRecordCompleted(rec) ? '已完成的任務不能刪除。' : OTHER_PROJECT_MSG);
     return;
   }
   showConfirm({
@@ -21497,7 +21582,7 @@ function deleteExpense(id, name) {
   var rec = expensesData.find(function(r) { return r.record_id === id; });
   var projIds = rec ? getExpenseProjIds(rec.fields || {}) : [];
   var projRec = projIds[0] ? projectsData.find(function(p) { return p.record_id === projIds[0]; }) : null;
-  if (!requireEditableProject(projRec)) return;
+  if (!requireManageProject(projRec)) return;
   showConfirm({
     type: 'del',
     title: '刪除支出明細',
@@ -21918,21 +22003,9 @@ function syncDesignDeleteChrome() {
   if (delBtn) {
     delBtn.disabled = false;
     delBtn.style.display = 'none';
-    if (isAdminRole()) {
+    if (canDeleteDesign(rec)) {
       delBtn.style.display = '';
       delBtn.textContent = '刪除此任務';
-    } else if (canRequestDesignDelete()) {
-      delBtn.style.display = '';
-      if (st === '待審核') {
-        delBtn.textContent = '刪除審核中';
-        delBtn.disabled = true;
-      } else if (st === '已駁回') {
-        delBtn.textContent = '再次申請刪除';
-      } else if (st === '已核准') {
-        delBtn.style.display = 'none';
-      } else {
-        delBtn.textContent = '申請刪除';
-      }
     }
   }
   if (!banner) return;
@@ -22235,13 +22308,19 @@ function deleteDesignFromEdit() {
   if (!editingDesignId) return;
   var rec = designsData.find(function(r) { return r.record_id === editingDesignId; });
   var name = getDesignDisplayName(rec && rec.fields) || '設計任務';
-  if (isAdminRole()) {
-    deleteDesign(editingDesignId, name);
-    return;
-  }
-  if (!canRequestDesignDelete()) return;
-  if (designDeleteStatus(rec && rec.fields) === '待審核') return;
-  requestDesignDelete(editingDesignId, name);
+  if (!canDeleteDesign(rec)) { alert(OTHER_PROJECT_MSG); return; }
+  showConfirm({
+    type: 'del',
+    title: '刪除設計任務',
+    body: '確定要刪除這個設計任務嗎？原因可以不填。<br><span class="confirm-name">「' + escHtml(name) + '」</span>'
+      + '<textarea id="des-del-reason" rows="2" style="width:100%;margin-top:8px;box-sizing:border-box" placeholder="原因（選填）"></textarea>',
+    okText: '刪除',
+    onOk: function() {
+      var reasonEl = document.getElementById('des-del-reason');
+      pendingDesignDeleteReason = reasonEl ? String(reasonEl.value || '').trim() : '';
+      deleteDesign(editingDesignId, name);
+    }
+  });
 }
 
 function getDesignLeadMemberEntries() {
@@ -22385,9 +22464,10 @@ function refreshFormSelects() {
   });
   var projSel = document.getElementById('nw-proj');
   if (projSel) {
+    var manageable = projectsData.filter(function(p) { return canManageProject(p); });
     fillSelectOptions(projSel,
-      projectsData.map(function(p){ return p.fields['標案名稱'] || '未命名'; }),
-      projectsData.map(function(p){ return p.record_id; })
+      manageable.map(function(p){ return p.fields['標案名稱'] || '未命名'; }),
+      manageable.map(function(p){ return p.record_id; })
     );
   }
   var editorWis = workitemsForEditor();
@@ -22446,7 +22526,8 @@ function saveWorkItems() {
   if (!isPMRole()) { alert('僅 PM 或管理員可建立工作項目'); return; }
   if (workItemsImportSaving) return;
   var projId = document.getElementById('nw-proj').value;
-  if (!projId) { alert('請選擇標案'); return; }
+  var projRec = projectsData.find(function(p) { return p.record_id === projId; });
+  if (!requireManageProject(projRec)) return;
 
   var rows = document.querySelectorAll('#sl .srow');
   var items = [];

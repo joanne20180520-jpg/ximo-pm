@@ -10430,6 +10430,14 @@ async function assertPmCanWrite(req, table, recordId, body) {
   if (!ids.length) return { ok: false, status: 403, error: '這是其他 PM 的標案，無法修改' };
   const scope = await loadProjectScope(token);
   const mine = mineProjectIdSet(user, scope.projects, scope.workitems);
+  if (table === 'expenses' || table === 'milestones') {
+    const onlyPm = {};
+    (scope.projects || []).forEach(function(p) {
+      if (userMatchesPersonField(user, p.fields && p.fields['主PM'])) onlyPm[p.record_id] = 1;
+    });
+    if (ids.some(function(id) { return onlyPm[id]; })) return { ok: true };
+    return { ok: false, status: 403, error: '這是其他 PM 的標案，無法修改' };
+  }
   if (table === 'tasks' && recordId) {
     try {
       const rec = await getRecordById(token, tableIdFor('tasks'), recordId, appTokenForTable('tasks'));
@@ -10464,6 +10472,36 @@ async function filterPayloadForPm(req, payload) {
 
 function isProjectStructureTable(table) {
   return table === 'projects' || table === 'workitems';
+}
+
+async function assertStructureManager(req, table, recordId, body) {
+  const gate = await requireSignedInMember(req);
+  if (!gate.ok) return gate;
+  if (isAdminRoleToken(gate.auth.role)) return { ok: true };
+  const user = gate.auth.user;
+  const token = await getToken();
+  let projectIds = table === 'projects' && recordId ? [recordId] : getLinkIds(body && body['所屬標案']);
+  if (!projectIds.length && recordId && table === 'workitems') {
+    try {
+      const rec = await getRecordById(token, tableIdFor('workitems'), recordId, appTokenForTable('workitems'));
+      projectIds = getLinkIds(rec && rec.fields && rec.fields['所屬標案']);
+    } catch (e) {}
+  }
+  if (!projectIds.length) return { ok: false, status: 403, error: '尚未指定主PM，只有管理員可以管理' };
+  for (let i = 0; i < projectIds.length; i++) {
+    let proj = null;
+    try {
+      proj = await getRecordById(token, tableIdFor('projects'), projectIds[i], appTokenForTable('projects'));
+    } catch (e) {}
+    const pm = proj && proj.fields && proj.fields['主PM'];
+    if (!fieldPersonName(pm) && !fieldOpenId(pm)) {
+      return { ok: false, status: 403, error: '尚未指定主PM，只有管理員可以管理' };
+    }
+    if (!userMatchesPersonField(user, pm)) {
+      return { ok: false, status: 403, error: '這是其他 PM 的標案，無法修改' };
+    }
+  }
+  return { ok: true };
 }
 
 function isTaskFieldsCompleted(fields) {
@@ -12239,6 +12277,10 @@ export default async function handler(req, res) {
       const cleanBody = stripAuthFromBody(req.body || {});
       const writeGate = await assertPmCanWrite(req, table, '', cleanBody);
       if (!writeGate.ok) return res.status(writeGate.status).json({ error: writeGate.error });
+      if (table === 'workitems') {
+        const wiGate = await assertStructureManager(req, 'workitems', '', cleanBody);
+        if (!wiGate.ok) return res.status(wiGate.status).json({ error: wiGate.error });
+      }
       if (table === 'payments') {
         try {
           const result = await createPaymentInBothBases(tenantToken, userAccessToken, cleanBody, applicantHint);
@@ -12293,7 +12335,7 @@ export default async function handler(req, res) {
     if (req.method === 'PUT') {
       if (!tableIdFor(table) || !recordId) return res.status(400).json({ error: 'Invalid params' });
       if (isProjectStructureTable(table)) {
-        const structGate = await requireAdminUser(req, table === 'projects' ? '僅管理員可修改標案' : '僅管理員可修改工作項目');
+        const structGate = await assertStructureManager(req, table, recordId, cleanBody);
         if (!structGate.ok) return res.status(structGate.status).json({ error: structGate.error });
       }
       const tableAppToken = appTokenForTable(table);
@@ -12353,12 +12395,59 @@ export default async function handler(req, res) {
     if (req.method === 'DELETE') {
       if (!tableIdFor(table) || !recordId) return res.status(400).json({ error: 'Invalid params' });
       if (isProjectStructureTable(table)) {
-        const structGate = await requireAdminUser(req, table === 'projects' ? '僅管理員可刪除標案' : '僅管理員可刪除工作項目');
+        const structGate = await assertStructureManager(req, table, recordId, {});
         if (!structGate.ok) return res.status(structGate.status).json({ error: structGate.error });
       }
+      if (table === 'projects') {
+        const delUser = await requireSignedInMember(req);
+        if (delUser.ok && !isAdminRoleToken(delUser.auth.role)) {
+          const token = await getToken();
+          const expenses = await fetchTableRecordsSafe(token, 'expenses');
+          const payments = await fetchTableRecordsSafe(token, 'payments');
+          const settled = (expenses.records || []).some(function(rec) {
+            const ids = getLinkIds(rec.fields && (rec.fields['所屬標案'] || rec.fields['所數標案']));
+            if (ids.indexOf(recordId) < 0) return false;
+            const s = String((rec.fields && rec.fields['狀態']) || '');
+            return s === '已合銷' || s === '已核銷';
+          });
+          const sent = (payments.records || []).some(function(rec) {
+            const ids = getLinkIds(rec.fields && rec.fields['所屬標案']);
+            if (ids.indexOf(recordId) < 0) return false;
+            const s = String((rec.fields && rec.fields['狀態']) || '');
+            return s && s !== '草稿';
+          });
+          if (settled || sent) {
+            return res.status(403).json({ error: '這個標案已有已核銷支出或已送出的付款，只有管理員可以刪除' });
+          }
+        }
+      }
+      let designSnapshot = null;
       if (table === 'designs') {
-        const designGate = await requireAdminUser(req, '設計任務要先由 PM 申請，主管核准後才會刪除');
-        if (!designGate.ok) return res.status(designGate.status).json({ error: designGate.error });
+        const designUser = await requireSignedInMember(req);
+        if (!designUser.ok) return res.status(designUser.status).json({ error: designUser.error });
+        const token = await getToken();
+        try {
+          designSnapshot = await getRecordById(token, tableIdFor('designs'), recordId, appTokenForTable('designs'));
+        } catch (e) {}
+        if (!isAdminRoleToken(designUser.auth.role)) {
+          const f = (designSnapshot && designSnapshot.fields) || {};
+          const pmOk = userMatchesPersonField(designUser.auth.user, f['負責PM']);
+          let projOk = false;
+          const wiIds = getLinkIds(f['所屬工作項目']);
+          if (wiIds[0]) {
+            try {
+              const wi = await getRecordById(token, tableIdFor('workitems'), wiIds[0], appTokenForTable('workitems'));
+              const projIds = getLinkIds(wi && wi.fields && wi.fields['所屬標案']);
+              if (projIds[0]) {
+                const proj = await getRecordById(token, tableIdFor('projects'), projIds[0], appTokenForTable('projects'));
+                projOk = userMatchesPersonField(designUser.auth.user, proj && proj.fields && proj.fields['主PM']);
+              }
+            } catch (e) {}
+          }
+          if (!pmOk && !projOk) {
+            return res.status(403).json({ error: '這是其他 PM 的標案，無法修改' });
+          }
+        }
       }
       const delGate = await assertPmCanWrite(req, table, recordId, {});
       if (!delGate.ok) return res.status(delGate.status).json({ error: delGate.error });
@@ -12390,6 +12479,28 @@ export default async function handler(req, res) {
           result.accSync = await deleteAccExpensesLinkedToXimoExpense(recordId, paymentId);
         } catch (accErr) {
           result.accSync = { ok: false, error: accErr.message || String(accErr) };
+        }
+      }
+      if (table === 'designs' && designSnapshot) {
+        try {
+          const logToken = await getToken();
+          const who = await requireSignedInMember(req);
+          const user = who.ok ? who.auth.user : {};
+          const title = String((designSnapshot.fields && (designSnapshot.fields['主類別'] || designSnapshot.fields['設計項目名稱'])) || '設計任務');
+          await saveDesignDeleteLog(logToken, {
+            designId: recordId,
+            taskName: title,
+            applicant: (user && (user.name || user.enName)) || 'PM',
+            openId: (user && user.openId) || '',
+            when: formatTaipeiStamp(new Date()),
+            reason: String(req.query.reason || '').slice(0, 500),
+            result: '已刪除',
+            seen: '是',
+            rejectNote: '',
+            handledAt: formatTaipeiStamp(new Date())
+          }, false);
+        } catch (logErr) {
+          console.error('design delete log', logErr);
         }
       }
       return res.status(200).json(result);
