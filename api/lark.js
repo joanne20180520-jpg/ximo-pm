@@ -2443,6 +2443,28 @@ function paymentFieldsForApproval(fields) {
     f['公司'] = company;
     f['所屬公司'] = company;
   }
+  // 審批機器人卡片只顯示表單前三欄（公司、申請部門、申請人）。
+  // 申請部門改帶「案件｜項目｜金額」，開單後仍可在備註看到原本的部門。
+  const summaryParts = [];
+  if (projName) summaryParts.push(projName);
+  if (wiName) summaryParts.push(wiName);
+  const amt = paymentAmountNumber(f);
+  if (amt) summaryParts.push(formatNtAmount(amt));
+  const summary = summaryParts.join('｜');
+  if (summary) {
+    const dept = String(f['申請部門'] || '').trim();
+    f['申請部門'] = summary;
+    if (dept) {
+      const note = '申請部門：' + dept;
+      const cur = String(f['備註'] || '').trim();
+      if (cur.indexOf(note) < 0) f['備註'] = cur ? (cur + '\n' + note) : note;
+    }
+  }
+  if (wiName) {
+    const reason = String(f['事由'] || '').trim();
+    const prefix = '項目：' + wiName;
+    if (reason.indexOf(wiName) < 0) f['事由'] = reason ? (prefix + '\n' + reason) : prefix;
+  }
   return f;
 }
 
