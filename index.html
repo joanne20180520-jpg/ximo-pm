@@ -1026,7 +1026,7 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .dt tr.des-row{cursor:default}
 .dt tr.des-row td.des-cell-edit{cursor:pointer}
 .dt tr.des-row td.des-cell-edit:hover{background:#eef4fc}
-.des-status-menu{position:fixed;z-index:340;min-width:148px;max-height:min(320px,60vh);overflow-y:auto;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:4px 0}
+.des-status-menu{position:fixed;z-index:340;min-width:148px;max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:4px 0}
 .des-status-menu button{display:block;width:100%;text-align:left;border:none;background:none;padding:7px 12px;font-size:14px;cursor:pointer;font-family:inherit;color:var(--text)}
 .des-status-menu button:hover{background:#eef4fc}
 .des-status-menu button.is-current{font-weight:700;color:var(--c2);background:#f5f9fc}
@@ -19386,7 +19386,13 @@ function closeDesignStatusMenu() {
   var el = document.getElementById('des-status-menu');
   if (el) el.remove();
   document.removeEventListener('click', onDesignStatusMenuOutside, true);
-  document.removeEventListener('scroll', closeDesignStatusMenu, true);
+  document.removeEventListener('scroll', onDesignStatusMenuScroll, true);
+}
+
+function onDesignStatusMenuScroll(e) {
+  var el = document.getElementById('des-status-menu');
+  if (el && e.target && (e.target === el || el.contains(e.target))) return;
+  closeDesignStatusMenu();
 }
 
 function onDesignStatusMenuOutside(e) {
@@ -19396,13 +19402,29 @@ function onDesignStatusMenuOutside(e) {
 }
 
 function positionDesignStatusMenu(menu, ev) {
+  var margin = 8;
   var x = ev && ev.clientX != null ? ev.clientX : 12;
   var y = ev && ev.clientY != null ? ev.clientY : 12;
   menu.style.left = x + 'px';
-  menu.style.top = (y + 8) + 'px';
+  menu.style.top = (y + margin) + 'px';
+  menu.style.maxHeight = '';
   var rect = menu.getBoundingClientRect();
-  if (rect.right > window.innerWidth - 8) menu.style.left = Math.max(8, window.innerWidth - rect.width - 8) + 'px';
-  if (rect.bottom > window.innerHeight - 8) menu.style.top = Math.max(8, y - rect.height - 8) + 'px';
+  var spaceBelow = window.innerHeight - y - margin * 2;
+  var spaceAbove = y - margin * 2;
+  if (rect.height > spaceBelow && spaceAbove > spaceBelow) {
+    menu.style.maxHeight = Math.max(160, spaceAbove) + 'px';
+    rect = menu.getBoundingClientRect();
+    menu.style.top = Math.max(margin, y - rect.height - margin) + 'px';
+  } else if (rect.height > spaceBelow) {
+    menu.style.maxHeight = Math.max(160, spaceBelow) + 'px';
+  }
+  rect = menu.getBoundingClientRect();
+  if (rect.right > window.innerWidth - margin) {
+    menu.style.left = Math.max(margin, window.innerWidth - rect.width - margin) + 'px';
+  }
+  if (rect.bottom > window.innerHeight - margin) {
+    menu.style.top = Math.max(margin, window.innerHeight - rect.height - margin) + 'px';
+  }
 }
 
 function saveDesignStatusPick(desId, fieldName, value, oldValue) {
@@ -19450,11 +19472,12 @@ function openDesignStatusPicker(opts) {
     };
     menu.appendChild(btn);
   });
+  menu.addEventListener('wheel', function(e) { e.stopPropagation(); }, { passive: true });
   document.body.appendChild(menu);
   positionDesignStatusMenu(menu, opts.anchorEvent);
   setTimeout(function() {
     document.addEventListener('click', onDesignStatusMenuOutside, true);
-    document.addEventListener('scroll', closeDesignStatusMenu, true);
+    document.addEventListener('scroll', onDesignStatusMenuScroll, true);
   }, 0);
 }
 
