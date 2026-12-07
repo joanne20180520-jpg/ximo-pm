@@ -12437,6 +12437,7 @@ export default async function handler(req, res) {
         }
       }
       let designSnapshot = null;
+      let designDeleteAllowed = false;
       if (table === 'designs') {
         const designUser = await requireSignedInMember(req);
         if (!designUser.ok) return res.status(designUser.status).json({ error: designUser.error });
@@ -12444,7 +12445,9 @@ export default async function handler(req, res) {
         try {
           designSnapshot = await getRecordById(token, tableIdFor('designs'), recordId, appTokenForTable('designs'));
         } catch (e) {}
-        if (!isAdminRoleToken(designUser.auth.role)) {
+        if (isAdminRoleToken(designUser.auth.role)) {
+          designDeleteAllowed = true;
+        } else {
           const f = (designSnapshot && designSnapshot.fields) || {};
           const pmOk = userMatchesPersonField(designUser.auth.user, f['負責PM']);
           let projOk = false;
@@ -12462,10 +12465,13 @@ export default async function handler(req, res) {
           if (!pmOk && !projOk) {
             return res.status(403).json({ error: '這是其他 PM 的標案，無法修改' });
           }
+          designDeleteAllowed = true;
         }
       }
-      const delGate = await assertPmCanWrite(req, table, recordId, {}, 'delete');
-      if (!delGate.ok) return res.status(delGate.status).json({ error: delGate.error });
+      if (!designDeleteAllowed) {
+        const delGate = await assertPmCanWrite(req, table, recordId, {}, 'delete');
+        if (!delGate.ok) return res.status(delGate.status).json({ error: delGate.error });
+      }
       const tableAppToken = appTokenForTable(table);
       if (table === 'tasks') {
         try {

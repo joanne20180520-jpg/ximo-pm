@@ -22688,21 +22688,17 @@ if (!window.__desDelReviewBound) {
 }
 
 function deleteDesign(id, name) {
-  if (!isAdminRole()) return;
-  showConfirm({
-    type: 'del',
-    title: '刪除設計任務單',
-    body: '確定要刪除這筆設計任務嗎？<br><span class="confirm-name">「' + escHtml(name) + '」</span>',
-    okText: '刪除',
-    onOk: function() {
-      closeDesignDrawer();
-      softDeleteForUndo('designs', id, {
-        toastMsg: '已刪除設計任務「' + (name || '設計任務') + '」',
-        failMsg: '刪除失敗'
-      }).catch(function(err) {
-        alert('刪除失敗：' + (err.message || '請稍後再試'));
-      });
-    }
+  var rec = (designsData || []).find(function(r) { return r.record_id === id; });
+  if (!canDeleteDesign(rec)) {
+    alert(OTHER_PROJECT_MSG);
+    return;
+  }
+  closeDesignDrawer();
+  softDeleteForUndo('designs', id, {
+    toastMsg: '已刪除設計任務「' + (name || '設計任務') + '」',
+    failMsg: '刪除失敗'
+  }).catch(function(err) {
+    alert('刪除失敗：' + (err.message || '請稍後再試'));
   });
 }
 
