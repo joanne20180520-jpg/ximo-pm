@@ -16021,7 +16021,9 @@ function collectJournalPersonData(rec, personName, opts) {
       journalRecId: findBlockSourceJournalId(id)
     };
   });
+  var ownLog = journalNamesSamePerson(personName, getMyPersonName());
   var projects = groupJournalTasksByProject(done, doing, blocks, tomorrow).filter(function(proj) {
+    if (ownLog) return true;
     return journalProjectInScope(proj.name);
   });
   var note = journalFreeNote(rec);
@@ -16059,6 +16061,18 @@ function splitPersonNameCode(name) {
   var m = s.match(/^(.+?)[_＿／\/\s]+([A-Za-z]{1,8}\d{2,})$/);
   if (m) return { name: m[1].trim(), code: m[2].trim() };
   return { name: s, code: '' };
+}
+
+function journalDisplayName(name) {
+  return splitPersonNameCode(name || '').name || String(name || '').trim();
+}
+
+function journalNamesSamePerson(a, b) {
+  if (!a || !b) return false;
+  if (namesMatch(a, b)) return true;
+  var da = journalDisplayName(a);
+  var db = journalDisplayName(b);
+  return !!(da && db && namesMatch(da, db));
 }
 
 function journalWiKey(personName, projName, wiName) {
@@ -16240,8 +16254,13 @@ function observeJournalPhotos(root) {
   }
   Array.prototype.forEach.call(imgs, function(img) { journalPhotoObserver.observe(img); });
 }
+function journalTaskPhotos(taskId, dayStart) {
+  var today = getTaskPhotosForDay(taskId, dayStart);
+  if (today.length) return today;
+  return getTaskPhotoAttachments(taskId);
+}
 function journalPhotoRowHtml(taskId, dayStart) {
-  var photos = getTaskPhotosForDay(taskId, dayStart);
+  var photos = journalTaskPhotos(taskId, dayStart);
   if (!photos.length) return '';
   var html = '<div class="j-photo-row">';
   photos.forEach(function(p, i) {
@@ -16251,7 +16270,7 @@ function journalPhotoRowHtml(taskId, dayStart) {
   return html;
 }
 function openPhotoLightbox(taskId, dayStart, index) {
-  lightboxPhotos = getTaskPhotosForDay(taskId, dayStart);
+  lightboxPhotos = journalTaskPhotos(taskId, dayStart);
   lightboxTaskId = taskId;
   lightboxIndex = index || 0;
   var box = document.getElementById('photo-lightbox');
@@ -16363,7 +16382,8 @@ function renderJournalWiAccordion(personName, projName, wi) {
   if (!doingCount && !blockCount && !doneCount) return '';
 
   var key = journalWiKey(personName, projName, wi.name);
-  var open = isJournalWiExpanded(key, blockCount > 0);
+  var own = journalNamesSamePerson(personName, getMyPersonName());
+  var open = isJournalWiExpanded(key, blockCount > 0 || own);
   var tab = journalWiTabByKey[key] || 'all';
   if (tab === 'block' && !blockCount) tab = 'all';
   if (tab === 'doing' && !doingCount) tab = 'all';
@@ -16496,8 +16516,12 @@ function renderJournalDashboard(area) {
   var noDataAtAll = !journalData.length;
   var kpi = { done: 0, doing: 0, block: 0, tomorrow: 0 };
   dayEntries.forEach(function(rec) {
+    var ownEntry = journalPersonMatches(rec, getMyPersonName());
     function countScoped(key) {
-      return getLinkIds(rec.fields[key]).filter(taskIdInJournalScope).length;
+      return getLinkIds(rec.fields[key]).filter(function(id) {
+        if (ownEntry) return true;
+        return taskIdInJournalScope(id);
+      }).length;
     }
     kpi.done += countScoped('已完成今日任務');
     kpi.doing += countScoped('進行中任務');
@@ -16514,8 +16538,9 @@ function renderJournalDashboard(area) {
   var names = getJournalStaffNames();
   if (!names.length) names = Object.keys(nameSet).filter(isJournalStaffName);
   Object.keys(nameSet).forEach(function(n) {
-    // 當日已有紀錄的人仍顯示；免日報者若不在應填名單且無紀錄則不列
-    if (names.indexOf(n) < 0 && isJournalStaffName(n)) names.push(n);
+    // 當日已有紀錄的人仍顯示；姓名與工號是同一人時不要再多一張卡
+    if (names.some(function(existing) { return journalNamesSamePerson(existing, n); })) return;
+    if (isJournalStaffName(n)) names.push(n);
   });
   if (!names.length) names = ['（未指定）'];
 
@@ -19682,6 +19707,7 @@ function getJournalStaffNames() {
     if (memberSkipsJournal(f)) return;
     forEachMemberAccountPerson(f, function(person) {
       if (!person.name || seen[person.name]) return;
+      if (names.some(function(existing) { return journalNamesSamePerson(existing, person.name); })) return;
       seen[person.name] = 1;
       names.push(person.name);
     });
