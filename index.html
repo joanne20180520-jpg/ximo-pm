@@ -2467,7 +2467,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
     </div>
   </div>
 </div>
-<div class="photo-lightbox" id="photo-lightbox" hidden>
+<div class="photo-lightbox" id="photo-lightbox" hidden onclick="if (event.target === this) closePhotoLightbox()">
   <img id="photo-lightbox-img" alt="">
   <div class="photo-lightbox-bar">
     <button type="button" onclick="stepPhotoLightbox(-1)">上一張</button>
