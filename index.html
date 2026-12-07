@@ -1130,6 +1130,10 @@ body.role-admin .pay-list-head-actions{display:flex}
 .pay-list-wrap .dt{width:100%;table-layout:auto}
 .pay-list-wrap .dt td,.pay-list-wrap .dt th{font-size:13px;white-space:nowrap}
 .pay-list-empty{padding:8px 0;color:var(--t3);font-size:14px}
+.pay-comment-banner{margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412;font-size:14px;line-height:1.5}
+.pay-comment-banner strong{font-weight:700}
+.pay-comment{margin-top:4px;white-space:normal;color:#9a3412;font-size:13px;font-weight:600;line-height:1.4}
+tr.pay-row-comment td{background:#fff7ed}
 .pay-list-pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 0 0;font-size:14px;color:var(--t2)}
 .pay-list-pager button{padding:4px 10px;border:1px solid var(--border);border-radius:6px;background:#fff;font-size:14px;font-family:inherit;cursor:pointer;color:var(--text)}
 .pay-list-pager button:disabled{opacity:.4;cursor:default}
@@ -17451,6 +17455,9 @@ function mergePaymentApprovalIntoRecords(records) {
     if (meta.pendingApprover && !String(fields['待簽核人'] || '').trim()) {
       fields['待簽核人'] = meta.pendingApprover;
     }
+    if (meta.commentText && !String(fields['審批留言'] || '').trim()) {
+      fields['審批留言'] = meta.commentText;
+    }
     return Object.assign({}, rec, { fields: fields, approvalMeta: meta });
   });
 }
@@ -17458,6 +17465,11 @@ function mergePaymentApprovalIntoRecords(records) {
 function getPaymentApprovalMeta(rec) {
   if (!rec) return {};
   return rec.approvalMeta || paymentApprovalMeta[rec.record_id] || {};
+}
+
+function getPaymentCommentText(f, rec) {
+  var meta = getPaymentApprovalMeta(rec);
+  return String((f && f['審批留言']) || meta.commentText || '').trim();
 }
 
 function getPaymentPendingApproverLabel(f, status, rec) {
@@ -17891,6 +17903,9 @@ function renderPaymentsList() {
   var rows = listed.filter(function(rec) {
     return paymentDateInQuery(rec.fields || {});
   }).sort(function(a, b) {
+    var ca = getPaymentCommentText(a.fields, a) ? 1 : 0;
+    var cb = getPaymentCommentText(b.fields, b) ? 1 : 0;
+    if (ca !== cb) return cb - ca;
     var da = Number((a.fields && a.fields['申請日期']) || 0);
     var db = Number((b.fields && b.fields['申請日期']) || 0);
     if (db !== da) return db - da;
@@ -17906,7 +17921,18 @@ function renderPaymentsList() {
   if (payListPage < 1) payListPage = 1;
   var start = (payListPage - 1) * PAY_LIST_PAGE_SIZE;
   var pageRows = rows.slice(start, start + PAY_LIST_PAGE_SIZE);
-  var html = '<div style="overflow-x:auto"><table class="dt"><thead><tr>'
+  var commented = rows.filter(function(rec) { return getPaymentCommentText(rec.fields, rec); });
+  var html = '';
+  if (commented.length) {
+    html += '<div class="pay-comment-banner"><strong>有 ' + commented.length + ' 筆審批留言</strong>，已排在最上面。';
+    commented.slice(0, 3).forEach(function(rec) {
+      var f = rec.fields || {};
+      var note = getPaymentCommentText(f, rec).split('\n').pop();
+      html += '<div>' + escHtml(getPaymentProjectName(f)) + '・' + escHtml(f['事由'] || '付款申請') + '・' + escHtml(note) + '</div>';
+    });
+    html += '</div>';
+  }
+  html += '<div style="overflow-x:auto"><table class="dt"><thead><tr>'
     + '<th>日期</th><th>標案</th><th>申請人</th><th>支付對象</th><th>事由</th><th>金額</th><th>附件</th><th>狀態</th><th>待簽核人</th>'
     + '</tr></thead><tbody>';
   pageRows.forEach(function(rec) {
@@ -17915,11 +17941,12 @@ function renderPaymentsList() {
     var stClass = status === '已核銷' ? 'std' : (status === '封存' ? 'st' : 'stp');
     var amount = parseFloat(f['付款總金額']) || 0;
     var attachN = getPaymentAttachCount(f);
-    html += '<tr><td>' + escHtml(fmtDate(f['申請日期']) || '—') + '</td>'
+    var comment = getPaymentCommentText(f, rec);
+    html += '<tr class="' + (comment ? 'pay-row-comment' : '') + '"><td>' + escHtml(fmtDate(f['申請日期']) || '—') + '</td>'
       + '<td>' + escHtml(getPaymentProjectName(f)) + '</td>'
       + '<td>' + escHtml(personName(f['申請人']) || fieldPlainText(f['申請人']) || '—') + '</td>'
       + '<td>' + escHtml(f['支付對象'] || '—') + '</td>'
-      + '<td>' + escHtml(f['事由'] || '—') + '</td>'
+      + '<td>' + escHtml(f['事由'] || '—') + (comment ? '<div class="pay-comment">' + escHtml(comment).replace(/\n/g, '<br>') + '</div>' : '') + '</td>'
       + '<td style="font-weight:600">' + ntf(amount) + '</td>'
       + '<td>' + (attachN ? attachN + ' 件' : '—') + '</td>'
       + '<td><span class="st ' + stClass + '">' + escHtml(status) + '</span></td>'

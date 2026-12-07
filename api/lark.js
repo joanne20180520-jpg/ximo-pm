@@ -2223,7 +2223,8 @@ async function ensurePaymentApprovalFields(token, appToken, tableId) {
   (existing || []).forEach(function(f) { names[f.field_name] = true; });
   const specs = [
     { field_name: '審批編號', type: 1 },
-    { field_name: '待簽核人', type: 1 }
+    { field_name: '待簽核人', type: 1 },
+    { field_name: '審批留言', type: 1 }
   ];
   for (let i = 0; i < specs.length; i++) {
     const spec = specs[i];
@@ -2704,6 +2705,78 @@ async function writePaymentApprovalCode(tenantToken, userToken, recordId, instan
     await updateRecord(tenantToken, tableId, recordId, body, frontCfg.appToken, false);
   }
   return true;
+}
+
+function formatApprovalCommentTime(raw) {
+  const n = Number(raw);
+  if (!n) return '';
+  const ms = n < 1e12 ? n * 1000 : n;
+  const d = new Date(ms + 8 * 3600000);
+  if (isNaN(d.getTime())) return '';
+  return (d.getUTCMonth() + 1) + '/' + d.getUTCDate();
+}
+
+function approvalCommentEntries(detail) {
+  const timeline = (detail && detail.timeline) || [];
+  const out = [];
+  timeline.forEach(function(item) {
+    const text = String((item && (item.comment || item.comment_text)) || '').replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    const typ = String((item && item.type) || '').toUpperCase();
+    if (typ === 'START' || typ === 'CC') return;
+    out.push({
+      text: text,
+      openId: String(item.open_id || item.user_id || item.userId || '').trim(),
+      name: String(item.user_name || item.userName || '').trim(),
+      time: item.create_time || item.createTime || ''
+    });
+  });
+  return out;
+}
+
+async function formatApprovalCommentText(token, entries, peopleLookup) {
+  const lines = [];
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    let name = e.name;
+    if (!name && e.openId) {
+      name = (peopleLookup && peopleLookup[e.openId]) || '';
+      if (!name) {
+        try { name = await fetchLarkUserDisplayName(token, e.openId); } catch (err) { name = ''; }
+      }
+    }
+    const when = formatApprovalCommentTime(e.time);
+    lines.push((name || '主管') + '：' + e.text + (when ? '（' + when + '）' : ''));
+  }
+  return lines.join('\n');
+}
+
+async function writePaymentComment(tenantToken, recordId, text) {
+  if (!recordId) return false;
+  const frontCfg = paymentsFrontConfig();
+  const tableId = await resolvePaymentsTableId(tenantToken, frontCfg.appToken, frontCfg.tableId);
+  if (!tableId) return false;
+  const body = await normalizeWriteFields(tenantToken, tableId, { '審批留言': text || '' }, frontCfg.appToken);
+  if (!body || !Object.keys(body).length) return false;
+  await updateRecord(tenantToken, tableId, recordId, body, frontCfg.appToken, false);
+  return true;
+}
+
+async function persistPaymentApprovalComments(tenantToken, rec, detail, peopleLookup) {
+  try {
+    const entries = approvalCommentEntries(detail);
+    if (!entries.length) return '';
+    const text = await formatApprovalCommentText(tenantToken, entries, peopleLookup);
+    if (!text) return '';
+    const current = String((rec.fields || {})['審批留言'] || '').trim();
+    if (text !== current) {
+      await writePaymentComment(tenantToken, rec.record_id, text);
+      rec.fields = Object.assign({}, rec.fields || {}, { '審批留言': text });
+    }
+    return text;
+  } catch (e) {
+    return String((rec.fields || {})['審批留言'] || '').trim();
+  }
 }
 
 async function writePaymentPendingApprover(tenantToken, recordId, approverName) {
@@ -3281,6 +3354,7 @@ function mergePaymentApprovalMeta(records, approvalMeta) {
     const fields = Object.assign({}, rec.fields || {});
     if (meta.instanceCode && !paymentApprovalInstanceCode(fields)) fields['審批編號'] = meta.instanceCode;
     if (meta.pendingApprover && !String(fields['待簽核人'] || '').trim()) fields['待簽核人'] = meta.pendingApprover;
+    if (meta.commentText && !String(fields['審批留言'] || '').trim()) fields['審批留言'] = meta.commentText;
     return Object.assign({}, rec, { fields: fields, approvalMeta: meta });
   });
 }
@@ -7454,10 +7528,12 @@ async function syncPendingPaymentApprovalsInner(tenantToken) {
         approver = await pendingApproverFromApprovalDetail(tenantToken, detail, peopleLookup);
       }
       const stageDone = approvedNow || isXimoStageCompleteForAccounting(st, approver);
+      const commentText = await persistPaymentApprovalComments(tenantToken, rec, detail, peopleLookup);
       results.approvalMeta[rec.record_id] = {
         instanceCode: instanceCode,
         approvalStatus: approvedNow || stageDone ? 'APPROVED' : (st || 'PENDING'),
         pendingApprover: approver,
+        commentText: commentText,
         url: 'https://www.larksuite.com/approval/detail/' + instanceCode
       };
       results.linked++;
