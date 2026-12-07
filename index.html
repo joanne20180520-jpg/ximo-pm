@@ -14618,6 +14618,16 @@ function dailyLogProjectIsMine(projName) {
   var rec = projectByJournalName(projName);
   return !!(rec && projectOwnedByLoginUser(rec));
 }
+function dailyLogItemIsAssignedToMe(it) {
+  if (!it || !it.id) return false;
+  if (it.kind === 'design') {
+    var des = designsData.find(function(r) { return r.record_id === it.id; });
+    if (!des || !des.fields) return false;
+    return isTaskAssignedToMe(des.fields['設計師']) || isTaskAssignedToMe(des.fields['負責PM']);
+  }
+  var rec = tasksData.find(function(t) { return t.record_id === it.id; });
+  return !!(rec && rec.fields && isTaskAssignedToMe(rec.fields['負責人']));
+}
 
 function getDailyLogJournalItemIds(dayStart, author) {
   var taskIds = {};
@@ -14641,6 +14651,7 @@ function getDailyLogVisibleItems() {
   if (dailyLogProjFilter === DAILY_LOG_MINE_PROJ) {
     items = items.filter(function(it) {
       if (dailyLogProjectIsMine(it.projName)) return true;
+      if (dailyLogItemIsAssignedToMe(it)) return true;
       if (dailyLogItemHasDraftSelection(it)) return true;
       if (it.kind === 'design') return !!journalIds.designIds[it.id];
       return !!journalIds.taskIds[it.id];
@@ -14667,7 +14678,7 @@ function getDailyLogVisibleItems() {
 function selectDailyLogAuthor(name) {
   var authorEl = document.getElementById('dl-author');
   if (!authorEl) return '';
-  var locked = (name || getMyPersonName() || '').trim();
+  var locked = splitPersonNameCode(name || getMyPersonName() || '').name || (name || getMyPersonName() || '').trim();
   if (!locked) locked = '（未指定）';
   authorEl.value = locked;
   return locked;
@@ -20365,7 +20376,7 @@ function projectInMyScope(rec) {
   }
   var projName = (rec.fields && rec.fields['標案名稱']) || '';
   for (var j = 0; j < tasksData.length; j++) {
-    if (!isTaskAssignedToMe(tasksData[j])) continue;
+    if (!isTaskAssignedToMe(tasksData[j].fields && tasksData[j].fields['負責人'])) continue;
     var ctx = getTaskContext(tasksData[j].record_id);
     if (ctx && projName && ctx.projName === projName) return true;
   }
