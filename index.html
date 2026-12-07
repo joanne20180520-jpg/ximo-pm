@@ -1123,6 +1123,8 @@ body.role-admin .pay-list-head-actions{display:flex}
 .pay-query-presets{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pay-query-btn{padding:6px 16px;border-radius:20px;border:1px solid var(--border);background:#fff;color:var(--text);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;line-height:1.2}
 .pay-query-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.pay-query-project{display:flex;align-items:center;gap:8px;min-width:0}
+.pay-query-project select{max-width:320px;min-width:180px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:14px;font-family:inherit;color:var(--text)}
 .pay-query-range{display:flex;align-items:center;gap:8px;margin-left:auto}
 .pay-query-range-label{font-size:14px;color:var(--t3);flex-shrink:0}
 .pay-query-range input[type=date]{width:148px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:14px;font-family:inherit;color:var(--text)}
@@ -1152,6 +1154,8 @@ tr.pay-row-comment td{background:#fff7ed}
 }
 @media (max-width:720px){
   .pay-query-bar{align-items:flex-start}
+  .pay-query-project{width:100%}
+  .pay-query-project select{flex:1;max-width:none;min-width:0}
   .pay-query-range{margin-left:0;width:100%}
   .pay-query-range input[type=date]{flex:1;width:auto;min-width:0}
 }
@@ -1953,6 +1957,12 @@ button.btn-loading::after{content:'…';margin-left:2px}
               <button type="button" class="pay-query-btn" data-pay-preset="last" onclick="setPayListPreset('last')">上週</button>
               <button type="button" class="pay-query-btn" data-pay-preset="month" onclick="setPayListPreset('month')">本月</button>
               <button type="button" class="pay-query-btn" data-pay-preset="all" onclick="setPayListPreset('all')">全部</button>
+            </div>
+            <div class="pay-query-project">
+              <span class="pay-query-range-label">標案</span>
+              <select id="pay-project-filter" onchange="onPayListProjectChange()">
+                <option value="">全部標案</option>
+              </select>
             </div>
             <div class="pay-query-range">
               <span class="pay-query-range-label">區間</span>
@@ -5966,6 +5976,7 @@ var payPendingAttachments = [];
 var payAttachmentUploading = 0;
 var paySubmitting = false;
 var payListPreset = 'week';
+var payListProject = '';
 var payListPage = 1;
 var PAY_LIST_PAGE_SIZE = 5;
 var membersMap = {};
@@ -17876,6 +17887,44 @@ function onPayListRangeChange() {
   renderPaymentsList();
 }
 
+function onPayListProjectChange() {
+  var el = document.getElementById('pay-project-filter');
+  payListProject = el ? String(el.value || '') : '';
+  payListPage = 1;
+  renderPaymentsList();
+}
+
+function syncPayProjectFilterOptions(listed) {
+  var el = document.getElementById('pay-project-filter');
+  if (!el) return;
+  var names = {};
+  (listed || []).forEach(function(rec) {
+    var name = getPaymentProjectName(rec.fields || {});
+    if (name && name !== '—') names[name] = true;
+  });
+  var sorted = Object.keys(names).sort(function(a, b) { return a.localeCompare(b, 'zh-Hant'); });
+  var sig = sorted.join('\n');
+  if (el.getAttribute('data-sig') !== sig) {
+    el.setAttribute('data-sig', sig);
+    var html = '<option value="">全部標案</option>';
+    sorted.forEach(function(name) {
+      var safe = escHtml(name).replace(/"/g, '&quot;');
+      html += '<option value="' + safe + '">' + safe + '</option>';
+    });
+    el.innerHTML = html;
+  }
+  if (payListProject && names[payListProject]) el.value = payListProject;
+  else {
+    el.value = '';
+    payListProject = '';
+  }
+}
+
+function paymentProjectInQuery(f) {
+  if (!payListProject) return true;
+  return getPaymentProjectName(f) === payListProject;
+}
+
 function setPayListPage(page) {
   payListPage = Math.max(1, parseInt(page, 10) || 1);
   renderPaymentsList();
@@ -17928,13 +17977,15 @@ function renderPaymentsList() {
     syncPayListRangeInputs(range.from, range.to);
   }
   var listed = (paymentsData || []).filter(isListedPaymentRecord);
+  syncPayProjectFilterOptions(listed);
   if (!listed.length) {
     area.innerHTML = '<div class="pay-list-empty">尚無已送出的付款申請</div>';
     if (countEl) countEl.textContent = '';
     return;
   }
   var rows = listed.filter(function(rec) {
-    return paymentDateInQuery(rec.fields || {});
+    var f = rec.fields || {};
+    return paymentDateInQuery(f) && paymentProjectInQuery(f);
   }).sort(function(a, b) {
     var ca = getPaymentCommentText(a.fields, a) ? 1 : 0;
     var cb = getPaymentCommentText(b.fields, b) ? 1 : 0;
@@ -17946,7 +17997,7 @@ function renderPaymentsList() {
   });
   if (countEl) countEl.textContent = rows.length + ' 筆';
   if (!rows.length) {
-    area.innerHTML = '<div class="pay-list-empty">此區間沒有付款申請</div>';
+    area.innerHTML = '<div class="pay-list-empty">' + (payListProject ? '此標案在這個區間沒有付款申請' : '此區間沒有付款申請') + '</div>';
     return;
   }
   var totalPages = Math.max(1, Math.ceil(rows.length / PAY_LIST_PAGE_SIZE));
