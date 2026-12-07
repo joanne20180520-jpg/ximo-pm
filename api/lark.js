@@ -1125,6 +1125,7 @@ function normalizeWikiInputUrl(raw) {
       s = 'https://' + s.replace(/^\/+/, '');
     }
   }
+  s = s.replace(/\/wiki\/settings\/(\d+)/i, '/wiki/space/$1');
   return s;
 }
 

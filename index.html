@@ -2413,14 +2413,14 @@ button.btn-loading::after{content:'…';margin-left:2px}
   <div class="fg"><label>合約結束日</label><input type="date" id="ep-end"></div>
   <div class="fg"><label>合約金額</label><input type="text" class="money-input" id="ep-amount" placeholder="NT$0"></div>
   <div class="fg"><label>Wiki 封存位置</label><input type="url" id="ep-wiki-folder" placeholder="https://ajpfe1xdus5o.jp.larksuite.com/wiki/...（須含 https://）">
-    <div class="fg-hint" style="font-size:12px;color:var(--t3);margin-top:4px">可貼知識庫首頁（wiki/space/…）或任一目錄頁連結。封存成功後會出現在該知識庫內（不是「與我分享」雲端文件）</div>
+    <div class="fg-hint" style="font-size:12px;color:var(--t3);margin-top:4px">可貼知識庫首頁（wiki/space/…）、設定頁（wiki/settings/…）或任一目錄頁連結。封存成功後會出現在該知識庫內（不是「與我分享」雲端文件）</div>
   </div>
 </div><div class="ppf"><button class="bcan" onclick="cl('pp-edit-proj')">取消</button><button class="bpri" onclick="saveEditProject()">儲存</button></div></div></div>
 
 <!-- 標案封存至知識庫 -->
 <div class="po" id="pp-archive-proj"><div class="pp"><div class="pph"><h3>封存標案至知識庫</h3><button class="ppc" onclick="cancelArchiveProject()">✕</button></div><div class="ppb">
   <div id="ap-export-preview" class="ap-export-preview" style="display:none"></div>
-  <div class="fg"><label>知識庫存放位置連結</label><input type="url" id="ap-wiki-url" placeholder="https://ajpfe1xdus5o.jp.larksuite.com/wiki/space/7650032628065668632"></div>
+  <div class="fg"><label>知識庫存放位置連結</label><input type="url" id="ap-wiki-url" placeholder="https://vjpkr1bm0gwj.jp.larksuite.com/wiki/settings/7716445093992862255"></div>
 </div><div class="ppf"><button class="bcan" onclick="cancelArchiveProject()">取消</button><button class="bpri" onclick="confirmArchiveProject()">確認封存</button></div></div></div>
 
 <!-- 修改支出明細 -->
@@ -20498,6 +20498,7 @@ function normalizeWikiInputUrl(raw) {
       s = 'https://' + s.replace(/^\/+/, '');
     }
   }
+  s = s.replace(/\/wiki\/settings\/(\d+)/i, '/wiki/space/$1');
   return s;
 }
 
