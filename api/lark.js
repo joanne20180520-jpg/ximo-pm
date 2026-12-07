@@ -2639,6 +2639,13 @@ async function appendApprovalAttachments(token, widgets, fields, form, mediaCtx)
   return result;
 }
 
+function paymentApprovalDetailUrl(instanceCode) {
+  const code = String(instanceCode || '').trim();
+  if (!code) return '';
+  const path = 'pc/pages/in-process/index?instanceId=' + code;
+  return 'https://applink.larksuite.com/client/mini_program/open?mode=appCenter&appId=cli_9c7cc8a9a9edd105&path=' + encodeURIComponent(path);
+}
+
 async function createPaymentApprovalInstance(token, fields, openIdHint, mediaCtx) {
   const approvalCode = paymentApprovalCode();
   if (!approvalCode) return { ok: false, skipped: true, error: '未設定審批代碼' };
@@ -2674,7 +2681,7 @@ async function createPaymentApprovalInstance(token, fields, openIdHint, mediaCtx
     ok: true,
     approvalCode: approvalCode,
     instanceCode: instanceCode,
-    url: instanceCode ? ('https://www.larksuite.com/approval/detail/' + instanceCode) : '',
+    url: paymentApprovalDetailUrl(instanceCode),
     attachmentCount: attached.count || 0,
     attachmentError: attached.error || '',
     attachmentDebug: attached.widget || null
@@ -7556,7 +7563,7 @@ async function syncPendingPaymentApprovalsInner(tenantToken) {
         approvalStatus: approvedNow || stageDone ? 'APPROVED' : (st || 'PENDING'),
         pendingApprover: approver,
         commentText: commentText,
-        url: 'https://www.larksuite.com/approval/detail/' + instanceCode
+        url: paymentApprovalDetailUrl(instanceCode)
       };
       results.linked++;
       if (!paymentApprovalInstanceCode(rec.fields || {})) {

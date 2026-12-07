@@ -17496,10 +17496,10 @@ function paymentApprovalSerial(f, rec) {
 }
 
 function paymentApprovalHref(f, rec) {
-  var meta = getPaymentApprovalMeta(rec);
-  if (meta.url) return meta.url;
   var code = paymentApprovalInstanceCode(f, rec);
-  return code ? ('https://www.larksuite.com/approval/detail/' + code) : '';
+  if (!code) return '';
+  var path = 'pc/pages/in-process/index?instanceId=' + code;
+  return 'https://applink.larksuite.com/client/mini_program/open?mode=appCenter&appId=cli_9c7cc8a9a9edd105&path=' + encodeURIComponent(path);
 }
 
 function paymentApprovalLinkHtml(f, rec) {
