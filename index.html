@@ -14040,7 +14040,34 @@ function journalPersonName(rec) {
 
 function journalPersonMatches(rec, authorName) {
   if (!authorName || authorName === '（未指定）') return true;
-  return namesMatch(journalPersonName(rec), authorName);
+  if (namesMatch(journalPersonName(rec), authorName)) return true;
+  var id = getPersonOpenId(rec && rec.fields && rec.fields['回報人']);
+  if (!id) return false;
+  var keys = Object.keys(membersMap);
+  for (var i = 0; i < keys.length; i++) {
+    var m = membersMap[keys[i]];
+    if (m && m.id && m.id === id && namesMatch(keys[i], authorName)) return true;
+  }
+  var u = getCurrentLoginUser();
+  if (u && u.openId === id && namesMatch(getMyPersonName(), authorName)) return true;
+  return false;
+}
+
+function dailyLogReporterValue() {
+  var person = getLoginLarkPerson();
+  var display = splitPersonNameCode(getMyPersonName() || '').name || String(getMyPersonName() || '').trim();
+  if (person && person[0]) {
+    if (display) person[0].name = display;
+    return person;
+  }
+  var authorEl = document.getElementById('dl-author');
+  var author = authorEl ? String(authorEl.value || '').trim() : '';
+  if (author && author !== '（未指定）') {
+    var named = larkPerson(author);
+    if (named) return named;
+    return author;
+  }
+  return display || null;
 }
 
 function journalLinkText(rec, keys) {
@@ -15314,9 +15341,12 @@ function saveDailyJournal() {
   }, mergeJournalNoteMaps(targetRec, buildDailyLogNoteMaps(allItems)), formatItemNotesForBase(allItems));
   if (projIds.length) setJournalProjIds(journalFields, projIds);
 
-  var reporter = larkPerson(author);
-  if (reporter) journalFields['回報人'] = reporter;
-  else if (author && author !== '（未指定）') journalFields['回報人'] = author;
+  var reporter = dailyLogReporterValue();
+  if (!reporter) {
+    alert('請先登入再儲存日誌');
+    return;
+  }
+  journalFields['回報人'] = reporter;
 
   var journalPromise = targetRec
     ? fetch(API + '?table=journal&recordId=' + targetRec.record_id, {
@@ -15374,8 +15404,8 @@ function saveDailyJournal() {
 
   Promise.all([journalPromise].concat(taskUpdates, designUpdates)).then(function(results) {
     var main = results[0];
-    if (main && main.code !== undefined && main.code !== 0) {
-      throw new Error(main.msg || '日報儲存失敗');
+    if (main && (main.error || (main.code !== undefined && main.code !== 0))) {
+      throw new Error(main.error || main.msg || '日報儲存失敗');
     }
     cl('pp-daily-log');
     journalViewDate = new Date(dailyLogDate.getTime());
@@ -20410,7 +20440,15 @@ function journalProjectInScope(projName) {
   if (!journalMineOnlyOn()) return true;
   if (!isPMRole() || isAdminRole()) return true;
   var rec = projectByJournalName(projName);
-  return !!(rec && projectInMyScope(rec));
+  if (rec && projectInMyScope(rec)) return true;
+  var name = String(projName || '').trim();
+  if (!name) return false;
+  for (var j = 0; j < tasksData.length; j++) {
+    if (!isTaskAssignedToMe(tasksData[j].fields && tasksData[j].fields['負責人'])) continue;
+    var ctx = getTaskContext(tasksData[j].record_id);
+    if (ctx && ctx.projName === name) return true;
+  }
+  return false;
 }
 function taskIdInJournalScope(taskId) {
   if (!journalMineOnlyOn()) return true;

@@ -10428,6 +10428,21 @@ async function assertPmCanWrite(req, table, recordId, body, action) {
   if (table === 'tasks' && action !== 'delete') return { ok: true };
   const user = gate.auth.user;
   const token = await getToken();
+  // 日誌：回報人是自己就可以寫（任務常在別人的標案上）；不能改寫別人的日誌
+  if (table === 'journal') {
+    if (recordId) {
+      try {
+        const rec = await getRecordById(token, tableIdFor('journal'), recordId, appTokenForTable('journal'));
+        const owner = rec && rec.fields ? rec.fields['回報人'] : null;
+        if (userMatchesPersonField(user, owner)) return { ok: true };
+        if (!fieldOpenId(owner) && !fieldPersonName(owner) && userMatchesPersonField(user, body && body['回報人'])) {
+          return { ok: true };
+        }
+      } catch (e) {}
+    } else if (userMatchesPersonField(user, body && body['回報人'])) {
+      return { ok: true };
+    }
+  }
   const ids = await projectIdsForWrite(token, table, recordId, body || {});
   if (!ids.length) return { ok: false, status: 403, error: '這是其他 PM 的標案，無法修改' };
   const scope = await loadProjectScope(token);
@@ -10461,11 +10476,9 @@ async function filterPayloadForPm(req, payload) {
   ['payments', 'expenses', 'milestones', 'journal'].forEach(function(key) {
     if (!payload[key] || !Array.isArray(payload[key].records)) return;
     payload[key].records = payload[key].records.filter(function(rec) {
+      if (key === 'journal' && userMatchesPersonField(user, rec.fields && rec.fields['回報人'])) return true;
       const ids = projectIdsFromFields(key, rec.fields);
-      if (!ids.length) {
-        if (key === 'journal') return userMatchesPersonField(user, rec.fields && rec.fields['回報人']);
-        return false;
-      }
+      if (!ids.length) return false;
       return ids.some(function(id) { return mine[id]; });
     });
   });
