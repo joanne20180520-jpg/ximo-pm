@@ -22085,6 +22085,7 @@ function renderDesignDeleteQueue(place) {
     } else if (!mine || (reviewer && st === '待審核')) {
       return;
     }
+    if (seenDesignIds[rec.record_id]) return;
     seenDesignIds[rec.record_id] = true;
     cards.push({
       id: rec.record_id,
@@ -22128,6 +22129,16 @@ function renderDesignDeleteQueue(place) {
     });
   }
   if (!cards.length) return '';
+  var uniqueCards = [];
+  cards.forEach(function(card) {
+    var dup = uniqueCards.some(function(prev) {
+      if (card.id && prev.id === card.id) return true;
+      return prev.name === card.name && prev.by === card.by && prev.reason === card.reason
+        && prev.when === card.when && prev.status === card.status;
+    });
+    if (!dup) uniqueCards.push(card);
+  });
+  cards = uniqueCards;
   cards.sort(function(a, b) {
     if (a.status !== b.status) return a.status === '待審核' ? -1 : 1;
     return a.name.localeCompare(b.name, 'zh-Hant');
@@ -22220,16 +22231,33 @@ function localDesignDeleteLogRows() {
   return rows;
 }
 
+function designDeleteLogSameRow(a, b) {
+  if (!a || !b) return false;
+  if (a.designId && b.designId && a.designId === b.designId) return true;
+  if (a.id && b.id && a.id === b.id) return true;
+  return (a.taskName || '') === (b.taskName || '')
+    && (a.applicant || '') === (b.applicant || '')
+    && (a.when || '') === (b.when || '')
+    && (a.reason || '') === (b.reason || '')
+    && (a.result || '') === (b.result || '');
+}
+
 function mergeDesignDeleteLogRows(serverRows) {
-  var map = {};
-  localDesignDeleteLogRows().forEach(function(row) {
-    map[row.designId || row.id] = row;
-  });
-  (serverRows || []).forEach(function(row) {
-    map[row.designId || row.id] = row;
-  });
   var out = [];
-  Object.keys(map).forEach(function(key) { out.push(map[key]); });
+  function put(row) {
+    if (!row) return;
+    var idx = -1;
+    for (var i = 0; i < out.length; i++) {
+      if (designDeleteLogSameRow(out[i], row)) { idx = i; break; }
+    }
+    if (idx < 0) { out.push(row); return; }
+    var prevLocal = String(out[idx].id || '').indexOf('local-') === 0;
+    var rowLocal = String(row.id || '').indexOf('local-') === 0;
+    if (prevLocal && !rowLocal) out[idx] = row;
+    else if (!out[idx].designId && row.designId) out[idx] = row;
+  }
+  localDesignDeleteLogRows().forEach(put);
+  (serverRows || []).forEach(put);
   return out;
 }
 

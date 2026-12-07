@@ -11448,9 +11448,22 @@ export default async function handler(req, res) {
           await backfillDesignDeleteLogs(token);
           rows = await getRecords(token, tableId, appToken);
         }
+        const mapped = (rows || []).map(designDeleteLogRow);
+        const collapsed = [];
+        mapped.forEach(function(row) {
+          const dup = collapsed.some(function(prev) {
+            if (row.designId && prev.designId && row.designId === prev.designId) return true;
+            return (row.taskName || '') === (prev.taskName || '')
+              && (row.applicant || '') === (prev.applicant || '')
+              && (row.when || '') === (prev.when || '')
+              && (row.reason || '') === (prev.reason || '')
+              && (row.result || '') === (prev.result || '');
+          });
+          if (!dup) collapsed.push(row);
+        });
         return res.status(200).json({
           ok: true,
-          records: (rows || []).map(designDeleteLogRow)
+          records: collapsed
         });
       } catch (err) {
         return res.status(500).json({ ok: false, error: err.message || String(err) });
