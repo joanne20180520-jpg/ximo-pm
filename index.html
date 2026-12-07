@@ -1133,6 +1133,8 @@ body.role-admin .pay-list-head-actions{display:flex}
 .pay-comment-banner{margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412;font-size:14px;line-height:1.5}
 .pay-comment-banner strong{font-weight:700}
 .pay-comment{margin-top:4px;white-space:normal;color:#9a3412;font-size:13px;font-weight:600;line-height:1.4}
+.pay-approval-link{color:#1d4ed8;font-weight:700;text-decoration:none}
+.pay-approval-link:hover{text-decoration:underline}
 tr.pay-row-comment td{background:#fff7ed}
 .pay-list-pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 0 0;font-size:14px;color:var(--t2)}
 .pay-list-pager button{padding:4px 10px;border:1px solid var(--border);border-radius:6px;background:#fff;font-size:14px;font-family:inherit;cursor:pointer;color:var(--text)}
@@ -17458,6 +17460,9 @@ function mergePaymentApprovalIntoRecords(records) {
     if (meta.commentText && !String(fields['審批留言'] || '').trim()) {
       fields['審批留言'] = meta.commentText;
     }
+    if (meta.serialNumber && !String(fields['審批流水號'] || '').trim()) {
+      fields['審批流水號'] = meta.serialNumber;
+    }
     return Object.assign({}, rec, { fields: fields, approvalMeta: meta });
   });
 }
@@ -17465,6 +17470,34 @@ function mergePaymentApprovalIntoRecords(records) {
 function getPaymentApprovalMeta(rec) {
   if (!rec) return {};
   return rec.approvalMeta || paymentApprovalMeta[rec.record_id] || {};
+}
+
+function paymentApprovalInstanceCode(f, rec) {
+  var meta = getPaymentApprovalMeta(rec);
+  var code = String((f && (f['審批編號'] || f['審批實例'] || f['審批單號'])) || meta.instanceCode || '').trim();
+  if (/^\d{8,16}$/.test(code)) return '';
+  return code;
+}
+
+function paymentApprovalSerial(f, rec) {
+  var meta = getPaymentApprovalMeta(rec);
+  return String((f && f['審批流水號']) || meta.serialNumber || '').trim();
+}
+
+function paymentApprovalHref(f, rec) {
+  var meta = getPaymentApprovalMeta(rec);
+  if (meta.url) return meta.url;
+  var code = paymentApprovalInstanceCode(f, rec);
+  return code ? ('https://www.larksuite.com/approval/detail/' + code) : '';
+}
+
+function paymentApprovalLinkHtml(f, rec) {
+  var serial = paymentApprovalSerial(f, rec);
+  var href = paymentApprovalHref(f, rec);
+  var label = serial || (href ? '查看審批' : '');
+  if (!label) return '—';
+  if (!href) return escHtml(label);
+  return '<a class="pay-approval-link" href="' + escHtml(href) + '" target="_blank" rel="noopener">' + escHtml(label) + '</a>';
 }
 
 function getPaymentCommentText(f, rec) {
@@ -17933,7 +17966,7 @@ function renderPaymentsList() {
     html += '</div>';
   }
   html += '<div style="overflow-x:auto"><table class="dt"><thead><tr>'
-    + '<th>日期</th><th>標案</th><th>申請人</th><th>支付對象</th><th>事由</th><th>金額</th><th>附件</th><th>狀態</th><th>待簽核人</th>'
+    + '<th>日期</th><th>審批單號</th><th>標案</th><th>申請人</th><th>支付對象</th><th>事由</th><th>金額</th><th>附件</th><th>狀態</th><th>待簽核人</th>'
     + '</tr></thead><tbody>';
   pageRows.forEach(function(rec) {
     var f = rec.fields || {};
@@ -17943,6 +17976,7 @@ function renderPaymentsList() {
     var attachN = getPaymentAttachCount(f);
     var comment = getPaymentCommentText(f, rec);
     html += '<tr class="' + (comment ? 'pay-row-comment' : '') + '"><td>' + escHtml(fmtDate(f['申請日期']) || '—') + '</td>'
+      + '<td>' + paymentApprovalLinkHtml(f, rec) + '</td>'
       + '<td>' + escHtml(getPaymentProjectName(f)) + '</td>'
       + '<td>' + escHtml(personName(f['申請人']) || fieldPlainText(f['申請人']) || '—') + '</td>'
       + '<td>' + escHtml(f['支付對象'] || '—') + '</td>'

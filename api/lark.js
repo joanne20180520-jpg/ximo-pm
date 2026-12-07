@@ -2224,7 +2224,8 @@ async function ensurePaymentApprovalFields(token, appToken, tableId) {
   const specs = [
     { field_name: '審批編號', type: 1 },
     { field_name: '待簽核人', type: 1 },
-    { field_name: '審批留言', type: 1 }
+    { field_name: '審批留言', type: 1 },
+    { field_name: '審批流水號', type: 1 }
   ];
   for (let i = 0; i < specs.length; i++) {
     const spec = specs[i];
@@ -2777,6 +2778,24 @@ async function persistPaymentApprovalComments(tenantToken, rec, detail, peopleLo
   } catch (e) {
     return String((rec.fields || {})['審批留言'] || '').trim();
   }
+}
+
+async function persistPaymentApprovalSerial(tenantToken, rec, detail) {
+  const serial = String((detail && (detail.serial_number || detail.serial_no)) || '').trim();
+  if (!serial) return '';
+  const current = String((rec.fields || {})['審批流水號'] || '').trim();
+  if (serial === current) return serial;
+  try {
+    const frontCfg = paymentsFrontConfig();
+    const tableId = await resolvePaymentsTableId(tenantToken, frontCfg.appToken, frontCfg.tableId);
+    if (!tableId) return serial;
+    const body = await normalizeWriteFields(tenantToken, tableId, { '審批流水號': serial }, frontCfg.appToken);
+    if (body && Object.keys(body).length) {
+      await updateRecord(tenantToken, tableId, rec.record_id, body, frontCfg.appToken, false);
+      rec.fields = Object.assign({}, rec.fields || {}, { '審批流水號': serial });
+    }
+  } catch (e) {}
+  return serial;
 }
 
 async function writePaymentPendingApprover(tenantToken, recordId, approverName) {
@@ -3355,6 +3374,7 @@ function mergePaymentApprovalMeta(records, approvalMeta) {
     if (meta.instanceCode && !paymentApprovalInstanceCode(fields)) fields['審批編號'] = meta.instanceCode;
     if (meta.pendingApprover && !String(fields['待簽核人'] || '').trim()) fields['待簽核人'] = meta.pendingApprover;
     if (meta.commentText && !String(fields['審批留言'] || '').trim()) fields['審批留言'] = meta.commentText;
+    if (meta.serialNumber && !String(fields['審批流水號'] || '').trim()) fields['審批流水號'] = meta.serialNumber;
     return Object.assign({}, rec, { fields: fields, approvalMeta: meta });
   });
 }
@@ -7529,8 +7549,10 @@ async function syncPendingPaymentApprovalsInner(tenantToken) {
       }
       const stageDone = approvedNow || isXimoStageCompleteForAccounting(st, approver);
       const commentText = await persistPaymentApprovalComments(tenantToken, rec, detail, peopleLookup);
+      const serialNumber = await persistPaymentApprovalSerial(tenantToken, rec, detail);
       results.approvalMeta[rec.record_id] = {
         instanceCode: instanceCode,
+        serialNumber: serialNumber,
         approvalStatus: approvedNow || stageDone ? 'APPROVED' : (st || 'PENDING'),
         pendingApprover: approver,
         commentText: commentText,
