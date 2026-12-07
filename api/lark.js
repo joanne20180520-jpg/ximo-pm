@@ -1992,15 +1992,18 @@ async function resolveArchiveTableMap(accessToken, appToken) {
   const tables = await listBitableTables(accessToken, appToken);
   const map = {};
   const missing = [];
-  // 履約里程碑為選配：範本尚未建表時不阻擋封存（會改從標案欄位帶出）
-  const requiredKeys = Object.keys(ARCHIVE_TABLE_KEYWORDS).filter(function(k) { return k !== 'milestones'; });
+  // 履約里程碑、設計版本為選配：知識庫範本尚未建表時不阻擋封存
+  const optionalKeys = { milestones: 1, design_versions: 1 };
+  const requiredKeys = Object.keys(ARCHIVE_TABLE_KEYWORDS).filter(function(k) { return !optionalKeys[k]; });
   requiredKeys.forEach(function(key) {
     const matched = matchArchiveTableByKeywords(tables, ARCHIVE_TABLE_KEYWORDS[key]);
     if (matched) map[key] = matched.table_id;
     else missing.push(key);
   });
-  const msMatched = matchArchiveTableByKeywords(tables, ARCHIVE_TABLE_KEYWORDS.milestones || []);
-  if (msMatched) map.milestones = msMatched.table_id;
+  Object.keys(optionalKeys).forEach(function(key) {
+    const matched = matchArchiveTableByKeywords(tables, ARCHIVE_TABLE_KEYWORDS[key] || []);
+    if (matched) map[key] = matched.table_id;
+  });
   if (missing.length) {
     const avail = tables.map(function(t) { return t.name; }).join('、');
     throw new Error('目標多維表格缺少資料表（' + missing.join('、') + '）。現有：' + avail);
