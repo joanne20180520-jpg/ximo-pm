@@ -10557,6 +10557,8 @@ async function assertPmCanWrite(req, table, recordId, body, action) {
   if (role !== 'PM') return { ok: true };
   // 任務的新增與修改不限自己的標案（含把照片附上）；刪除仍要是負責人或該標案的人
   if (table === 'tasks' && action !== 'delete') return { ok: true };
+  // 付款申請不限主 PM；改別人已送出的單、刪除仍要是該標案的人
+  if (table === 'payments' && !recordId && action !== 'delete') return { ok: true };
   const user = gate.auth.user;
   const token = await getToken();
   // 日誌：回報人是自己就可以寫（任務常在別人的標案上）；不能改寫別人的日誌
@@ -10608,6 +10610,7 @@ async function filterPayloadForPm(req, payload) {
     if (!payload[key] || !Array.isArray(payload[key].records)) return;
     payload[key].records = payload[key].records.filter(function(rec) {
       if (key === 'journal' && userMatchesPersonField(user, rec.fields && rec.fields['回報人'])) return true;
+      if (key === 'payments' && userMatchesPersonField(user, rec.fields && rec.fields['申請人'])) return true;
       const ids = projectIdsFromFields(key, rec.fields);
       if (!ids.length) return false;
       return ids.some(function(id) { return mine[id]; });
