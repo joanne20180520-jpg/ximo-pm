@@ -7657,22 +7657,23 @@ function paymentDedupeFingerprint(fields, openIdHint) {
   const reason = normalizePaymentDedupeText(f['事由'] || f['付款事由'] || '');
   const amount = paymentAmountNumber(f);
   if (!applicantKey || !reason || !(amount > 0)) return '';
-  const dateObj = parsePaymentTs(f['申請日期']) || new Date();
-  const dateMs = typeof f['申請日期'] === 'number'
-    ? (f['申請日期'] < 1e11 ? f['申請日期'] * 1000 : f['申請日期'])
-    : taipeiMidnightMs(taipeiYmd(dateObj));
+  // 不含申請日期：隔日重送同一筆也要擋（ACC 常見重複態）
   const projIds = getLinkIds(f['所屬標案'] || f['所數標案'] || f['所屬專案']).slice().sort();
   return [
     applicantKey,
     reason,
     String(Math.round(amount * 100) / 100),
     normalizePaymentDedupeText(f['支付對象'] || f['收款人'] || ''),
-    String(dateMs || ''),
     projIds.join(',')
   ].join('|');
 }
 
-/** 同申請人＋事由＋金額＋對象＋日期＋標案，且仍在審批中 → 視為重複送出 */
+function isPaymentHiddenOrClosedStatus(status) {
+  const s = String(status || '').trim();
+  return /^(封存|拒絕|已拒絕|駁回|取消|已取消)$/.test(s);
+}
+
+/** 同申請人＋事由＋金額＋對象＋標案，且未封存／未拒絕 → 視為重複送出（含已核銷） */
 async function findDuplicatePendingPayment(tenantToken, fields, openIdHint, paymentTableId, appToken) {
   if (!paymentTableId) return null;
   const targetFp = paymentDedupeFingerprint(fields, openIdHint);
@@ -7686,13 +7687,15 @@ async function findDuplicatePendingPayment(tenantToken, fields, openIdHint, paym
   for (let i = 0; i < records.length; i++) {
     const rec = records[i] || {};
     const f = rec.fields || {};
-    if (!isPaymentPendingStatus(paymentRecordStatus(f))) continue;
+    const st = paymentRecordStatus(f);
+    if (isPaymentHiddenOrClosedStatus(st)) continue;
     if (paymentDedupeFingerprint(f, '') !== targetFp) continue;
     return {
       recordId: rec.record_id || rec.id || '',
       instanceCode: paymentApprovalInstanceCode(f),
       reason: fieldTextValue(f['事由'] || f['付款事由']) || '',
-      amount: paymentAmountNumber(f)
+      amount: paymentAmountNumber(f),
+      status: st || '審批中'
     };
   }
   return null;
@@ -7731,10 +7734,13 @@ async function createPaymentInBothBases(tenantToken, userToken, rawFields, appli
         frontCfg.appToken
       );
       if (dup && dup.recordId) {
+        const stLabel = dup.status ? ('（狀態：' + dup.status + '）') : '';
         const err = new Error(
-          '已有相同付款申請在審批中（金額 NT$'
+          '已有相同付款申請'
+          + stLabel
+          + '（金額 NT$'
           + Math.round(dup.amount || 0).toLocaleString('en-US')
-          + '），請勿重複送出。若需修改請先處理原單。'
+          + '），請勿重複送出。若原單掛錯公司或需作廢，請先封存／駁回原單再送。'
         );
         err.code = 'duplicate-pending-payment';
         err.duplicateOf = dup.recordId;
@@ -11311,6 +11317,31 @@ export default async function handler(req, res) {
       const records = tableId ? await getRecords(token, tableId, cfg.appToken) : [];
       const merged = mergePaymentApprovalMeta(records, sync.approvalMeta || {});
       return res.status(200).json({ ok: true, sync: sync, payments: { records: merged } });
+    }
+
+    if (action === 'update-payment-company' && req.method === 'POST') {
+      try {
+        const b = req.body || {};
+        const paymentId = String(b.paymentId || b.recordId || '').trim();
+        const company = normalizeAccCompany(b.company);
+        if (!paymentId) return res.status(400).json({ ok: false, error: '缺少付款記錄 ID' });
+        if (company !== '身土' && company !== '璽墨') {
+          return res.status(400).json({ ok: false, error: '公司別僅可為身土或璽墨' });
+        }
+        const token = await getToken();
+        const userAccessToken = extractUserAccessToken(req);
+        const cfg = paymentsFrontConfig();
+        const tableId = await resolvePaymentsTableId(token, cfg.appToken, cfg.tableId);
+        if (!tableId) return res.status(400).json({ ok: false, error: '找不到付款資料表' });
+        const patch = { '請款公司': company, '公司': company, '所屬公司': company };
+        const body = await normalizeWriteFields(token, tableId, patch, cfg.appToken);
+        await writeWithUserFallback(token, userAccessToken, function(tok, asUser) {
+          return updateRecord(tok, tableId, paymentId, body, cfg.appToken, asUser);
+        });
+        return res.status(200).json({ ok: true, paymentId: paymentId, company: company });
+      } catch (err) {
+        return res.status(500).json({ ok: false, error: err.message || String(err) });
+      }
     }
 
     if (action === 'request-design-delete' && req.method === 'POST') {

@@ -1903,7 +1903,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
         <div class="pfw">
           <div>
             <div class="fg"><label>申請人</label><input type="text" id="p-applicant" placeholder="Lark 登入自動帶入，或手動填寫"></div>
-            <div class="fg"><label>請款公司</label><select id="p-company"><option value="">請選擇</option><option value="身土">身土</option><option value="璽墨">璽墨</option></select></div>
+            <div class="fg"><label>請款公司</label><select id="p-company" onchange="onPaymentCompanyChange()"><option value="">請選擇</option><option value="身土">身土</option><option value="璽墨">璽墨</option></select></div>
             <div class="fg"><label>申請部門</label><input type="text" id="p-dept" value="企劃部"></div>
             <div class="fg"><label>申請日期</label><input type="text" id="p-date" class="pay-date-locked" readonly tabindex="-1" autocomplete="off" title="申請日期固定為當天，無法修改"></div>
             <div class="fg"><label>所屬標案</label><select id="p-proj" onchange="onPaymentProjChange()"></select></div>
@@ -4855,7 +4855,7 @@ function showPaymentSaveNotice(_printed, res) {
       if (icon) icon.textContent = '!';
       msgEl.textContent = '付款申請單已送出，但附件未寫入審批附件欄。';
       subParts.push(res.approval.attachmentError);
-      subParts.push('請再送一筆新的付款申請（舊單無法補附件欄）');
+      subParts.push('請勿再送一筆相同申請（會造成 ACC 重複）；請聯絡管理員補附件或封存後重送');
     }
   } else if (res && res.approval && res.approval.error) {
     subParts.push('審批未送出：' + res.approval.error);
@@ -4922,7 +4922,8 @@ function findLocalDuplicatePendingPayment(data) {
     var rec = paymentsData[i] || {};
     var f = rec.fields || {};
     var st = String(f['狀態'] || f['審核狀態'] || '').trim();
-    if (st && st !== '審批中' && st !== '未審核' && st !== '待審核') continue;
+    // 封存／拒絕可重送；審批中與已核銷都擋，避免 ACC 出現兩筆同內容
+    if (st && /^(封存|拒絕|已拒絕|駁回|取消|已取消)$/.test(st)) continue;
     var sameReason = normalizePayDedupeText(f['事由'] || f['付款事由']) === reason;
     var sameAmt = Math.abs((parseFloat(String(f['付款總金額'] || f['金額'] || '0').replace(/[^0-9.]/g, '')) || 0) - amount) < 0.01;
     var samePayee = normalizePayDedupeText(f['支付對象'] || f['收款人']) === payee;
@@ -4953,9 +4954,16 @@ function validatePaymentForm() {
   if (!data.total) { alert('請填寫付款總金額'); return null; }
   if (!data.payee) { alert('請填寫支付對象'); return null; }
   if (!data.applicant) data.applicant = '未指定';
+  var projRec = projectsData.find(function(p) { return p.record_id === data.projId; });
+  var projCompany = projRec ? getProjectPayCompany(projRec) : '';
+  if (projCompany && projCompany !== data.company) {
+    alert('所選標案屬於「' + projCompany + '」，與請款公司「' + data.company + '」不符。請改選該公司標案，或先改請款公司。');
+    return null;
+  }
   var dup = findLocalDuplicatePendingPayment(data);
   if (dup) {
-    alert('已有相同付款申請在審批中，請勿重複送出。若需修改請先處理原單。');
+    var dupSt = String((dup.fields || {})['狀態'] || (dup.fields || {})['審核狀態'] || '審批中').trim();
+    alert('已有相同付款申請（狀態：' + dupSt + '），請勿重複送出。若原單掛錯公司，請先封存／駁回原單再送。');
     return null;
   }
   return data;
@@ -17290,19 +17298,45 @@ function savePaymentRecord(data) {
   });
 }
 
+function normalizePayCompany(raw) {
+  var t = String(raw || '').trim();
+  if (!t) return '';
+  if (t === '身土' || t.indexOf('身土') >= 0 || t.indexOf('身士') >= 0) return '身土';
+  if (t === '璽墨' || t.indexOf('璽墨') >= 0 || t.indexOf('喜墨') >= 0) return '璽墨';
+  return t;
+}
+
+function getProjectPayCompany(rec) {
+  var f = (rec && rec.fields) || {};
+  return normalizePayCompany(f['公司'] || f['所屬公司'] || f['請款公司'] || f['Company'] || '');
+}
+
 function getVisiblePaymentProjects() {
-  return projectsData.filter(function(p) { return isProjectVisible(p); });
+  var companyEl = document.getElementById('p-company');
+  var company = companyEl ? normalizePayCompany(companyEl.value) : '';
+  return projectsData.filter(function(p) {
+    if (!isProjectVisible(p)) return false;
+    if (!company) return true;
+    var pc = getProjectPayCompany(p);
+    // 標案尚未標公司時仍顯示，送出時再提醒；已標公司則只顯示同公司
+    return !pc || pc === company;
+  });
 }
 
 function fillPaymentProjectSelects() {
   var projSel = document.getElementById('p-proj');
   if (!projSel) return;
   var prevProj = projSel.value;
+  var companyEl = document.getElementById('p-company');
+  var company = companyEl ? normalizePayCompany(companyEl.value) : '';
   var projects = getVisiblePaymentProjects();
-  var labels = ['請選擇標案'].concat(projects.map(function(p) { return p.fields['標案名稱'] || '未命名'; }));
+  var labels = [company ? ('請選擇「' + company + '」標案') : '請先選請款公司／標案'].concat(
+    projects.map(function(p) { return p.fields['標案名稱'] || '未命名'; })
+  );
   var values = [''].concat(projects.map(function(p) { return p.record_id; }));
   fillSelectOptions(projSel, labels, values);
-  if (prevProj) projSel.value = prevProj;
+  if (prevProj && values.indexOf(prevProj) >= 0) projSel.value = prevProj;
+  else projSel.value = '';
   fillPaymentWorkitems(projSel.value || '');
 }
 
@@ -17319,6 +17353,10 @@ function fillPaymentWorkitems(projId) {
   var values = [''].concat(items.map(function(w) { return w.record_id; }));
   fillSelectOptions(sel, labels, values);
   if (prev) sel.value = prev;
+}
+
+function onPaymentCompanyChange() {
+  fillPaymentProjectSelects();
 }
 
 function onPaymentProjChange() {
