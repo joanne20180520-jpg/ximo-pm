@@ -7106,7 +7106,7 @@ async function resolvePaymentProjectLinks(tenantToken, fields) {
  */
 async function repairStuckPaymentRecordsDirect(tenantToken, stuckList) {
   const list = Array.isArray(stuckList) ? stuckList : [];
-  const out = { requested: list.length, repaired: 0, details: [], errors: [], skipped: [] };
+  const out = { requested: list.length, repaired: 0, details: [], errors: [], skipped: [], archived: 0 };
   if (!list.length) return out;
 
   const frontCfg = paymentsFrontConfig();
@@ -7124,6 +7124,8 @@ async function repairStuckPaymentRecordsDirect(tenantToken, stuckList) {
     const item = list[i] || {};
     const recordId = String(item.recordId || item.record_id || '').trim();
     const instanceCode = String(item.instanceCode || item.instance_code || '').trim();
+    // 已由 audit 確認 Lark 通過時可跳過再查；預設一律核對，避免誤把審批中核銷
+    const trustApproved = item.trustApproved === true || item.approved === true;
     if (!recordId) {
       out.skipped.push({ item: item, why: 'missing recordId' });
       continue;
@@ -7139,9 +7141,41 @@ async function repairStuckPaymentRecordsDirect(tenantToken, stuckList) {
         out.skipped.push({ recordId: recordId, why: 'already approved', status: status });
         continue;
       }
-      if (instanceCode) {
-        rec.fields = Object.assign({}, rec.fields || {}, { '審批編號': instanceCode });
-        try { await writePaymentApprovalCode(tenantToken, null, recordId, instanceCode); } catch (e) {}
+      const code = instanceCode || paymentApprovalInstanceCode(rec.fields || {});
+      if (!trustApproved) {
+        if (!code) {
+          out.skipped.push({ recordId: recordId, why: 'missing instanceCode' });
+          continue;
+        }
+        let detail;
+        try {
+          detail = await getApprovalInstanceDetail(tenantToken, code);
+        } catch (e) {
+          out.errors.push({ recordId: recordId, instanceCode: code, error: '讀取審批：' + (e.message || String(e)) });
+          continue;
+        }
+        const st = normalizeApprovalInstanceStatus(detail);
+        const approved = isApprovalDetailEffectivelyApproved(detail)
+          || isApprovalInstanceApprovedStatus(st)
+          || isXimoStageCompleteForAccounting(st, '');
+        if (isClosedApprovalStatus(st)) {
+          try {
+            await writePaymentStatus(tenantToken, recordId, '封存');
+            out.archived++;
+            out.skipped.push({ recordId: recordId, why: 'archived closed', status: st, instanceCode: code });
+          } catch (e) {
+            out.errors.push({ recordId: recordId, error: '封存失敗：' + (e.message || String(e)) });
+          }
+          continue;
+        }
+        if (!approved) {
+          out.skipped.push({ recordId: recordId, why: 'still pending in Lark', status: st, instanceCode: code });
+          continue;
+        }
+      }
+      if (code) {
+        rec.fields = Object.assign({}, rec.fields || {}, { '審批編號': code });
+        try { await writePaymentApprovalCode(tenantToken, null, recordId, code); } catch (e) {}
       }
       const done = await finalizeApprovedPaymentRecord(tenantToken, rec, expenseCache, {
         approvalStatus: 'APPROVED'
@@ -7149,7 +7183,7 @@ async function repairStuckPaymentRecordsDirect(tenantToken, stuckList) {
       out.repaired++;
       out.details.push({
         recordId: recordId,
-        instanceCode: instanceCode,
+        instanceCode: code || instanceCode,
         payee: String((rec.fields || {})['支付對象'] || '').slice(0, 30),
         amount: paymentAmountNumber(rec.fields || {}),
         expenseId: done.expenseId || '',
@@ -7399,7 +7433,11 @@ async function fixPaymentApprovalGapsSlice(tenantToken, opts) {
   if (orphanCodes.length && !overBudget()) orphanNow.push(orphanCodes.shift());
 
   if (stuckNow.length) {
-    out.repair = await repairStuckPaymentRecordsDirect(tenantToken, stuckNow);
+    // coverage 已確認 Lark 通過；帶 trustApproved 避免重複打詳情 API
+    out.repair = await repairStuckPaymentRecordsDirect(
+      tenantToken,
+      stuckNow.map(function(row) { return Object.assign({}, row, { trustApproved: true, approved: true }); })
+    );
   } else {
     out.repair = emptyPaymentRepairResult();
   }
@@ -11640,6 +11678,73 @@ export default async function handler(req, res) {
         const token = await getToken();
         const result = await auditStuckPaymentApprovals(token);
         return res.status(200).json({ ok: true, audit: result });
+      } catch (err) {
+        return res.status(500).json({ ok: false, error: err.message || String(err) });
+      }
+    }
+
+    // 核對指定付款的 Lark 審批狀態；revert=1 時若 Lark 仍 PENDING／已取消則把誤核銷改回審批中／封存
+    if (action === 'check-payment-approval-status' && (req.method === 'GET' || req.method === 'POST')) {
+      try {
+        const token = await getToken();
+        const b = req.body || {};
+        const q = req.query || {};
+        const revert = String(q.revert || b.revert || '') === '1'
+          || String(q.revert || b.revert || '').toLowerCase() === 'true';
+        let items = Array.isArray(b.items) ? b.items : (Array.isArray(b.records) ? b.records : []);
+        if (!items.length && (b.recordId || q.recordId)) {
+          items = [{ recordId: b.recordId || q.recordId, instanceCode: b.instanceCode || q.instanceCode }];
+        }
+        const frontCfg = paymentsFrontConfig();
+        const tableId = await resolvePaymentsTableId(token, frontCfg.appToken, frontCfg.tableId);
+        const out = { checked: 0, details: [], reverted: 0, archived: 0, errors: [] };
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i] || {};
+          const recordId = String(item.recordId || item.record_id || '').trim();
+          let instanceCode = String(item.instanceCode || item.instance_code || '').trim();
+          const row = { recordId: recordId, instanceCode: instanceCode };
+          try {
+            if (recordId && tableId) {
+              const rec = await getRecordById(token, tableId, recordId, frontCfg.appToken);
+              if (rec) {
+                row.baseStatus = paymentRecordStatus(rec.fields || {}) || '';
+                if (!instanceCode) instanceCode = paymentApprovalInstanceCode(rec.fields || {});
+                row.instanceCode = instanceCode;
+                row.amount = paymentAmountNumber(rec.fields || {});
+                row.reason = String((rec.fields || {})['事由'] || '').slice(0, 40);
+              }
+            }
+            if (!instanceCode) {
+              row.error = 'missing instanceCode';
+              out.errors.push(row);
+              continue;
+            }
+            const detail = await getApprovalInstanceDetail(token, instanceCode);
+            const st = normalizeApprovalInstanceStatus(detail);
+            row.approvalStatus = st || '';
+            row.approved = !!(isApprovalDetailEffectivelyApproved(detail)
+              || isApprovalInstanceApprovedStatus(st)
+              || isXimoStageCompleteForAccounting(st, ''));
+            row.closed = isClosedApprovalStatus(st);
+            out.checked++;
+            if (revert && recordId && isPaymentApprovedStatus(row.baseStatus)) {
+              if (row.closed) {
+                await writePaymentStatus(token, recordId, '封存');
+                row.action = 'archived';
+                out.archived++;
+              } else if (!row.approved) {
+                await writePaymentStatus(token, recordId, '審批中');
+                row.action = 'reverted';
+                out.reverted++;
+              }
+            }
+            out.details.push(row);
+          } catch (e) {
+            row.error = e.message || String(e);
+            out.errors.push(row);
+          }
+        }
+        return res.status(200).json({ ok: true, check: out });
       } catch (err) {
         return res.status(500).json({ ok: false, error: err.message || String(err) });
       }
