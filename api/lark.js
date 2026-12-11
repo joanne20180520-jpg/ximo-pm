@@ -611,14 +611,29 @@ async function updateNormalizedRecord(tenantToken, userToken, cfg, tableKey, rec
   });
 }
 
+function projectRecordDisplayNames(fields) {
+  const f = fields || {};
+  return [
+    f['標案名稱'],
+    f['案名'],
+    f['完整名稱'],
+    f['名稱'],
+    f['專案名稱']
+  ].map(function(v) { return String(v || '').trim(); }).filter(Boolean);
+}
+
 async function findProjectIdByName(token, cfg, name) {
   const trim = String(name || '').trim();
   if (!trim) return null;
   const tableId = cfg.tables.projects;
   if (!tableId) return null;
   const records = await getRecords(token, tableId, cfg.appToken);
-  const hit = records.find(function(r) {
-    return String((r.fields || {})['標案名稱'] || '').trim() === trim;
+  let hit = records.find(function(r) {
+    return projectRecordDisplayNames(r.fields).indexOf(trim) >= 0;
+  });
+  if (hit) return hit.record_id;
+  hit = records.find(function(r) {
+    return projectRecordDisplayNames(r.fields).some(function(n) { return accNamesMatch(n, trim); });
   });
   return hit ? hit.record_id : null;
 }
@@ -3498,10 +3513,14 @@ async function getAccTenantToken() {
 
 function accNormName(s) {
   // 保留年度（114／115），避免同年計畫被誤判為同一案
+  // 統一「計劃／計畫」、去掉空白與尾綴，讓 Lark 表單文字能對到 Base 標案名
   return String(s || '')
     .replace(/\s+/g, '')
+    .replace(/計劃/g, '計畫')
     .replace(/計畫預算表/g, '')
-    .replace(/計畫$/g, '');
+    .replace(/計畫/g, '')
+    .replace(/(\d{2,3})年度?/g, '$1')
+    .replace(/年/g, '');
 }
 
 function accProjectYearToken(s) {
@@ -6380,6 +6399,11 @@ async function finalizeApprovedPaymentRecord(tenantToken, paymentRec, expenseCac
   const tableId = await resolvePaymentsTableId(tenantToken, frontCfg.appToken, frontCfg.tableId);
   if (!tableId) throw new Error('找不到付款資料表');
 
+  // 核銷前若缺標案關聯，用表單／標案名稱文字補上，避免 ACC 落入「未指定標案」
+  try {
+    await ensurePaymentProjectLink(tenantToken, rec, (opts && opts.formValues) || null);
+  } catch (e) {}
+
   let expenseId = getLinkIds(fields['支出明細'] || fields['關聯支出'])[0] || '';
   let expenseError = '';
   try {
@@ -6390,7 +6414,7 @@ async function finalizeApprovedPaymentRecord(tenantToken, paymentRec, expenseCac
       expenseId = expenseId || existing[0];
     }
     if (!expenseId) {
-      expenseId = await createExpenseFromPayment(tenantToken, recordId, fields, expenseCache);
+      expenseId = await createExpenseFromPayment(tenantToken, recordId, rec.fields || fields, expenseCache);
     }
   } catch (e) {
     expenseError = e.message || String(e);
@@ -7074,31 +7098,55 @@ function buildPaymentFieldsFromApprovalForm(formValues, detail) {
 }
 
 async function resolvePaymentProjectLinks(tenantToken, fields) {
-  const name = String((fields && fields['標案名稱']) || '').trim();
+  fields = fields || {};
+  const existing = getLinkIds(fields['所屬標案'] || fields['所數標案']);
+  if (existing.length) return fields;
+  const name = String(
+    fields['標案名稱']
+    || getLinkText(fields['所屬標案'] || fields['所數標案'] || [])
+    || ''
+  ).trim();
   if (!name) return fields;
   const cfg = getFrontBitableConfig();
   let projId = null;
   try {
     projId = await findProjectIdByName(tenantToken, cfg, name);
   } catch (e) {}
-  if (!projId) {
-    try {
-      const tableId = cfg.tables.projects;
-      if (tableId) {
-        const rows = await getRecords(tenantToken, tableId, cfg.appToken);
-        const hit = rows.find(function(r) {
-          const n = String((r.fields || {})['標案名稱'] || '').trim();
-          return n && (n === name || accNamesMatch(n, name));
-        });
-        if (hit) projId = hit.record_id;
-      }
-    } catch (e) {}
-  }
   if (projId) {
     fields['所屬標案'] = [projId];
     fields['所數標案'] = [projId];
+    if (!fields['標案名稱']) fields['標案名稱'] = name;
   }
   return fields;
+}
+
+/** 付款列缺標案關聯時，用欄位文字或 Lark 表單「所屬標案」補上 */
+async function ensurePaymentProjectLink(tenantToken, paymentRec, formValues) {
+  const rec = paymentRec || {};
+  const fields = Object.assign({}, rec.fields || {});
+  if (getLinkIds(fields['所屬標案'] || fields['所數標案']).length) {
+    return { recordId: rec.record_id, patched: false, projectId: getLinkIds(fields['所屬標案'] || fields['所數標案'])[0] };
+  }
+  const formName = formValues
+    ? String(formValues['所屬標案'] || formValues['標案名稱'] || formValues['所屬專案'] || formValues['所屬個案'] || '').trim()
+    : '';
+  if (formName && !fields['標案名稱']) fields['標案名稱'] = formName;
+  const linked = await resolvePaymentProjectLinks(tenantToken, fields);
+  const projId = getLinkIds(linked['所屬標案'] || linked['所數標案'])[0] || '';
+  if (!projId || !rec.record_id) {
+    return { recordId: rec.record_id, patched: false, projectId: '', triedName: fields['標案名稱'] || formName || '' };
+  }
+  const frontCfg = paymentsFrontConfig();
+  const tableId = await resolvePaymentsTableId(tenantToken, frontCfg.appToken, frontCfg.tableId);
+  if (!tableId) return { recordId: rec.record_id, patched: false, projectId: projId };
+  const patch = { '所屬標案': [projId], '所數標案': [projId] };
+  if (linked['標案名稱']) patch['標案名稱'] = linked['標案名稱'];
+  const body = await normalizeWriteFields(tenantToken, tableId, patch, frontCfg.appToken);
+  if (body && Object.keys(body).length) {
+    await updateRecord(tenantToken, tableId, rec.record_id, body, frontCfg.appToken, false);
+  }
+  rec.fields = Object.assign({}, fields, patch);
+  return { recordId: rec.record_id, patched: true, projectId: projId };
 }
 
 /**
@@ -7518,6 +7566,7 @@ async function syncPendingPaymentApprovalsInner(tenantToken) {
 
   const detailCache = {};
   const usedInstanceCodes = {};
+  let syncApprovalWidgets = null;
   targets.forEach(function(rec) {
     const code = paymentApprovalInstanceCode(rec.fields || {});
     if (code) usedInstanceCodes[code] = rec.record_id;
@@ -7609,6 +7658,8 @@ async function syncPendingPaymentApprovalsInner(tenantToken) {
         rec.fields['審批編號'] = instanceCode;
       }
 
+      let formValues = null;
+
       // 拒絕／取消：封存，不要留在審批中給會計看
       if (pending && isClosedApprovalStatus(st)) {
         results.approvalMeta[rec.record_id].approvalStatus = st || 'REJECTED';
@@ -7622,10 +7673,26 @@ async function syncPendingPaymentApprovalsInner(tenantToken) {
         continue;
       }
 
+      // 缺標案關聯時，用 Lark 表單標案文字補上（避免 ACC「未指定標案」）
+      try {
+        if (!getLinkIds((rec.fields || {})['所屬標案'] || (rec.fields || {})['所數標案']).length) {
+          if (!syncApprovalWidgets) {
+            try {
+              const def = await getPaymentApprovalDefinition(tenantToken);
+              syncApprovalWidgets = parseApprovalFormWidgets(def.form || def.approval_form || (def.approval && def.approval.form));
+            } catch (e) { syncApprovalWidgets = []; }
+          }
+          formValues = parseApprovalInstanceForm(detail, syncApprovalWidgets || []);
+          const linked = await ensurePaymentProjectLink(tenantToken, rec, formValues);
+          if (linked && linked.patched) results.projectBackfilled = (results.projectBackfilled || 0) + 1;
+        }
+      } catch (e) {}
+
       if (pending && stageDone) {
         const out = await finalizeApprovedPaymentRecord(tenantToken, rec, expenseCache, {
           pendingApprover: approver,
-          approvalStatus: 'APPROVED'
+          approvalStatus: 'APPROVED',
+          formValues: formValues
         });
         results.updated++;
         results.details.push({
