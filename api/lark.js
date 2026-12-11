@@ -11382,6 +11382,69 @@ export default async function handler(req, res) {
       }
     }
 
+    // 補付款列所屬標案（Lark 有標案文字、Base 關聯卻空白時）
+    if (action === 'update-payment-project' && req.method === 'POST') {
+      try {
+        const b = req.body || {};
+        const paymentId = String(b.paymentId || b.recordId || '').trim();
+        let projectId = String(b.projectId || '').trim();
+        const projectName = String(b.projectName || b.標案名稱 || '').trim();
+        if (!paymentId) return res.status(400).json({ ok: false, error: '缺少付款記錄 ID' });
+        const token = await getToken();
+        const userAccessToken = extractUserAccessToken(req);
+        const cfg = paymentsFrontConfig();
+        const tableId = await resolvePaymentsTableId(token, cfg.appToken, cfg.tableId);
+        if (!tableId) return res.status(400).json({ ok: false, error: '找不到付款資料表' });
+        if (!projectId && projectName) {
+          try {
+            projectId = await findProjectIdByName(token, getFrontBitableConfig(), projectName) || '';
+          } catch (e) {}
+          if (!projectId) {
+            const linked = await resolvePaymentProjectLinks(token, { '標案名稱': projectName });
+            projectId = getLinkIds(linked['所屬標案'] || linked['所數標案'])[0] || '';
+          }
+        }
+        if (!projectId) return res.status(400).json({ ok: false, error: '找不到標案（請傳 projectId 或可辨識的 projectName）' });
+        const patch = { '所屬標案': [projectId], '所數標案': [projectId] };
+        if (projectName) patch['標案名稱'] = projectName;
+        const body = await normalizeWriteFields(token, tableId, patch, cfg.appToken);
+        await writeWithUserFallback(token, userAccessToken, function(tok, asUser) {
+          return updateRecord(tok, tableId, paymentId, body, cfg.appToken, asUser);
+        });
+        // 同步已建立的付款核銷支出標案
+        let expensePatched = 0;
+        try {
+          const expenseTable = cfg.tables && cfg.tables.expenses;
+          if (expenseTable) {
+            const expenses = await getRecords(token, expenseTable, cfg.appToken);
+            for (let i = 0; i < expenses.length; i++) {
+              const ef = expenses[i].fields || {};
+              const note = String(ef['備註'] || '');
+              const srcPay = String(ef['來源付款ID'] || '').trim();
+              if (srcPay !== paymentId && note.indexOf('payment:' + paymentId) < 0) continue;
+              const hasProj = getLinkIds(ef['所屬標案'] || ef['所數標案']).length > 0;
+              if (hasProj) continue;
+              const expBody = await normalizeWriteFields(token, expenseTable, {
+                '所屬標案': [projectId],
+                '所數標案': [projectId]
+              }, cfg.appToken);
+              await updateRecord(token, expenseTable, expenses[i].record_id, expBody, cfg.appToken, false);
+              expensePatched++;
+            }
+          }
+        } catch (e) {}
+        return res.status(200).json({
+          ok: true,
+          paymentId: paymentId,
+          projectId: projectId,
+          projectName: projectName || '',
+          expensePatched: expensePatched
+        });
+      } catch (err) {
+        return res.status(500).json({ ok: false, error: err.message || String(err) });
+      }
+    }
+
     if (action === 'request-design-delete' && req.method === 'POST') {
       try {
         const gate = await requireSignedInMember(req);
