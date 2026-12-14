@@ -2422,16 +2422,21 @@ function matchApprovalWidgetOption(widget, label) {
 function approvalWidgetShouldSkip(name) {
   const n = String(name || '').replace(/\s+/g, '');
   // 所屬標案／標案名稱改為文字帶入審批；工作項目關聯 ID 仍略過（避免把 record_id 塞進表單）
+  // 工作項目欄位（所屬工項／所屬工作項目）已改成文字帶入，不再略過
   const skip = {
-    '所數標案': 1,
-    '所屬工作項目': 1,
-    '工作項目': 1,
-    '工作項目名稱': 1
+    '所數標案': 1
   };
   return !!skip[n];
 }
 
-function paymentFieldsForApproval(fields) {
+function approvalHasWorkitemWidget(widgets) {
+  return (widgets || []).some(function(w) {
+    const n = String((w && w.name) || '').replace(/\s+/g, '');
+    return n === '所屬工項' || n === '所屬工作項目' || n === '工作項目' || n === '工作項目名稱';
+  });
+}
+
+function paymentFieldsForApproval(fields, widgets) {
   const f = Object.assign({}, fields || {});
   const projName = String(f['標案名稱'] || '').trim()
     || getLinkText(f['所屬標案'] || f['所數標案'] || f['所屬專案'])
@@ -2461,7 +2466,8 @@ function paymentFieldsForApproval(fields) {
     f['所屬公司'] = company;
   }
   // 申請部門維持申請人填的內容，不拿來放案件或金額
-  if (wiName) {
+  // 審批表單有「所屬工項」欄位時，工作項目放在那一欄；沒有時才暫放事由開頭
+  if (wiName && !approvalHasWorkitemWidget(widgets)) {
     const reason = String(f['事由'] || '').trim();
     const prefix = '項目：' + wiName;
     if (reason.indexOf(wiName) < 0) f['事由'] = reason ? (prefix + '\n' + reason) : prefix;
@@ -2487,6 +2493,7 @@ function approvalWidgetAliases(name) {
     '所屬標案': ['所屬專案', '標案名稱', '所屬個案'],
     '所屬個案': ['所屬專案', '所屬標案', '標案名稱'],
     '所屬工作項目': ['工作項目', '工作項目名稱'],
+    '所屬工項': ['所屬工作項目', '工作項目', '工作項目名稱'],
     '支付對象': ['收款人'],
     '廠商名稱': ['廠商'],
     '支付性質': ['付款性質'],
@@ -2519,7 +2526,7 @@ async function getPaymentApprovalDefinition(token) {
 
 function buildPaymentApprovalForm(widgets, fields, openId) {
   const form = [];
-  const approvalFields = paymentFieldsForApproval(fields);
+  const approvalFields = paymentFieldsForApproval(fields, widgets);
   (widgets || []).forEach(function(w) {
     if (approvalWidgetShouldSkip(w.name)) return;
     const names = approvalWidgetAliases(w.name);
