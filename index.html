@@ -23084,7 +23084,14 @@ function refreshFormSelects() {
   ['ds-wi', 'eb-wi', 'ed-wi'].forEach(function(id) {
     var sel = document.getElementById(id);
     if (sel) {
-      var list = id === 'ds-wi' ? taskWis : workitemsData;
+      var list = workitemsData;
+      if (id === 'ds-wi') {
+        // 新增設計任務只列目前勾選標案的工作項目；沒勾任何標案時才列全部
+        list = selectedProjectIds.size ? taskWis.filter(function(w) {
+          var proj = getProjectForWorkItem(w);
+          return proj && isProjectSelected(proj);
+        }) : taskWis;
+      }
       fillSelectOptions(sel,
         list.map(function(w){
           var proj = getProjectNameFromWi(w);
