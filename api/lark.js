@@ -12287,6 +12287,49 @@ export default async function handler(req, res) {
       }
     }
 
+    // 只讀：列出近幾天付款審批的申請部門與簽核進度（不修改任何單）
+    if (action === 'audit-approval-dept' && req.method === 'GET') {
+      try {
+        const token = await getToken();
+        const days = Math.max(1, Math.min(30, parseInt((req.query || {}).days || '10', 10) || 10));
+        const code = paymentApprovalCode();
+        const def = await getPaymentApprovalDefinition(token);
+        const widgets = parseApprovalFormWidgets(def.form || def.approval_form || '');
+        const endMs = Date.now();
+        const codes = await listApprovalInstanceCodes(token, code, endMs - days * 86400000, endMs);
+        const rows = [];
+        for (let i = 0; i < codes.length; i++) {
+          try {
+            const detail = await getApprovalInstanceDetail(token, codes[i]);
+            const fv = parseApprovalInstanceForm(detail, widgets);
+            const timeline = detail.timeline || [];
+            let passed = 0;
+            let comments = 0;
+            timeline.forEach(function(t) {
+              const typ = String((t && t.type) || '').toUpperCase();
+              if (typ === 'PASS') passed++;
+              if (t && (t.comment || t.comment_text) && typ !== 'START') comments++;
+            });
+            rows.push({
+              serial: String(detail.serial_number || detail.serial_no || ''),
+              status: normalizeApprovalInstanceStatus(detail),
+              dept: String(fv['申請部門'] || ''),
+              applicant: String(fv['申請人'] || ''),
+              amount: String(fv['付款總金額'] || ''),
+              reason: String(fv['事由'] || '').slice(0, 30),
+              passed: passed,
+              comments: comments
+            });
+          } catch (e) {
+            rows.push({ instanceCode: codes[i], error: e.message || String(e) });
+          }
+        }
+        return res.status(200).json({ ok: true, total: codes.length, rows: rows });
+      } catch (err) {
+        return res.status(500).json({ ok: false, error: err.message || String(err) });
+      }
+    }
+
     if (action === 'approval-form-debug' && req.method === 'GET') {
       const token = await getToken();
       const def = await getPaymentApprovalDefinition(token);
