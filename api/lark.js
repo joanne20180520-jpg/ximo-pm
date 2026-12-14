@@ -10670,6 +10670,8 @@ async function assertPmCanWrite(req, table, recordId, body, action) {
   if (table === 'tasks' && action !== 'delete') return { ok: true };
   // 付款申請不限主 PM；改別人已送出的單、刪除仍要是該標案的人
   if (table === 'payments' && !recordId && action !== 'delete') return { ok: true };
+  // 設計任務：任何 PM 都能在進行中的工作項目新增；改與刪仍看標案
+  if (table === 'designs' && !recordId && action !== 'delete') return { ok: true };
   const user = gate.auth.user;
   const token = await getToken();
   // 日誌：回報人是自己就可以寫（任務常在別人的標案上）；不能改寫別人的日誌

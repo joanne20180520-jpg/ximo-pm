@@ -12738,7 +12738,6 @@ function openNewDesignFromContext() {
 function openDesignForProject(projId) {
   if (!canCreateDesignTask()) return;
   var rec = projectsData.find(function(p) { return p.record_id === projId; });
-  if (isPMRole() && !requireEditableProject(rec)) return;
   preparePopup('pp-des');
   var wiSel = document.getElementById('ds-wi');
   if (rec && wiSel) {
@@ -23085,7 +23084,7 @@ function refreshFormSelects() {
   ['ds-wi', 'eb-wi', 'ed-wi'].forEach(function(id) {
     var sel = document.getElementById(id);
     if (sel) {
-      var list = id === 'ds-wi' ? editorWis : workitemsData;
+      var list = id === 'ds-wi' ? taskWis : workitemsData;
       fillSelectOptions(sel,
         list.map(function(w){
           var proj = getProjectNameFromWi(w);
@@ -23269,8 +23268,6 @@ function saveDesign() {
   var packed = collectDesignBasicFields('ds');
   if (!packed.name) { alert('請填寫主類別'); return; }
   if (!packed.wiId) { alert('請選擇工作項目'); return; }
-  var wiRec = workitemsData.find(function(w) { return w.record_id === packed.wiId; });
-  if (isPMRole() && !isAdminRole() && wiRec && !isWorkitemMine(wiRec)) { alert(OTHER_PROJECT_MSG); return; }
   var fields = packed.fields;
   if (!canSeeDesignProgressCol()) {
     delete fields['進度狀態'];
