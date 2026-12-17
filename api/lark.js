@@ -12798,13 +12798,13 @@ export default async function handler(req, res) {
 
     if (req.method === 'PUT') {
       if (!tableIdFor(table) || !recordId) return res.status(400).json({ error: 'Invalid params' });
+      const cleanBody = stripAuthFromBody(req.body || {});
       if (isProjectStructureTable(table)) {
         const structGate = await assertStructureManager(req, table, recordId, cleanBody);
         if (!structGate.ok) return res.status(structGate.status).json({ error: structGate.error });
       }
       const tableAppToken = appTokenForTable(table);
       const tid = tableIdFor(table);
-      const cleanBody = stripAuthFromBody(req.body || {});
       const writeGate = await assertPmCanWrite(req, table, recordId, cleanBody);
       if (!writeGate.ok) return res.status(writeGate.status).json({ error: writeGate.error });
       if (table === 'payments') delete cleanBody['申請日期'];
