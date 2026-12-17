@@ -4505,11 +4505,21 @@ function applyManualProject() {
   var a = document.getElementById('ca-manual').value.trim();
   if (n) document.getElementById('np-name').value = n;
   if (a) document.getElementById('ca').value = a;
+  var wikiM = document.getElementById('np-wiki-folder-manual');
+  var wiki = document.getElementById('np-wiki-folder');
+  if (wiki && wikiM && wikiM.value.trim()) wiki.value = wikiM.value.trim();
   if (!parsedProjWorkItems.length) parsedProjWorkItems = [{ name: '執行', start: getProcContractStartDate(), end: defaultWiEndFromStart(getProcContractStartDate(), 30), cost: 0, weight: 100 }];
   showProcPreview();
   document.getElementById('np-save-btn').disabled = false;
   renderProjWorkItems();
   calcP();
+  // 已套到上方預覽後收合手填，避免看起來還要再填一次
+  var manual = document.querySelector('#pp-proj .proc-manual-link');
+  if (manual) manual.removeAttribute('open');
+  ['np-name-manual', 'ca-manual', 'np-wiki-folder-manual'].forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) el.value = '';
+  });
   setProcStatus('已套用手動填寫內容');
 }
 
