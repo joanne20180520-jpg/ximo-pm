@@ -969,6 +969,7 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .des-ver-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
 .des-toggle{border:none;background:transparent;cursor:pointer;color:var(--t3);font-size:13px;padding:0 4px;line-height:1}
 .des-drawer-btn{width:28px;height:28px;border:1px solid var(--border);border-radius:8px;background:#eef4fc;color:var(--c2);cursor:pointer;font-size:16px;line-height:1;display:inline-flex;align-items:center;justify-content:center;padding:0;font-family:inherit}
+.des-drawer-btn svg{width:14px;height:14px;display:block;flex-shrink:0}
 .des-drawer-btn:hover{background:var(--c2);color:#fff;border-color:var(--c2)}
 .des-drawer-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:320;opacity:0;pointer-events:none;transition:opacity .2s}
 .des-drawer-backdrop.open{opacity:1;pointer-events:auto}
@@ -2232,7 +2233,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
   <div style="font-size:12px;color:var(--t3);margin-top:4px">新增時自動帶入設計主管；後續由設計主管改派設計師。</div>
   </div>
   <div class="fg"><label>進度狀態</label><select id="ds-status" data-des-role="progress_pm"></select></div>
-  <p style="font-size:13px;color:var(--t3);margin:4px 0 0;line-height:1.5">建立後請點列右側 ☰ 側欄填寫規格、製作與財務資料。</p>
+  <p style="font-size:13px;color:var(--t3);margin:4px 0 0;line-height:1.5">建立後請點列右側選單按鈕開啟側欄，填寫規格、製作與財務資料。</p>
 </div><div class="ppf"><button class="bcan" onclick="cl('pp-des')">取消</button><button class="bpri" onclick="saveDesign()">新增</button></div></div></div>
 
 <!-- 編輯列表欄位（主類別／指派／進度） -->
@@ -19611,7 +19612,7 @@ function renderDesignTaskRows(d, colCount, showProgress, showDesignStatus, hideP
     }
     rows += '<td title="由版本列「定稿」勾選決定：有勾＝已定稿，沒勾＝未定稿">' + finalBadge + '</td>'
       + '<td>' + d.nextStep.html + '</td>'
-      + '<td class="des-act"><button type="button" class="des-drawer-btn" title="填寫規格詳情" onclick="event.stopPropagation();openEditDesign(\'' + d.id + '\')">☰</button></td>'
+      + '<td class="des-act"><button type="button" class="des-drawer-btn" title="填寫規格詳情" aria-label="填寫規格詳情" onclick="event.stopPropagation();openEditDesign(\'' + d.id + '\')"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M5 7h14M5 12h14M5 17h14"/></svg></button></td>'
       + '</tr>';
     if (expanded) {
       rows += '<tr class="des-exp-row"><td colspan="' + colCount + '">' + renderDesignVersionPanel(d.id, d.finalized) + '</td></tr>';
