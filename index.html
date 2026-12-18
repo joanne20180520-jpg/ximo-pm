@@ -9802,6 +9802,7 @@ function renderTmSummary(rows) {
   var nDeep = rows.filter(function(r) { return (r.overdueDays || 0) >= 45; }).length;
   var nRed = rows.filter(function(r) { return (r.overdueDays || 0) >= 30 && (r.overdueDays || 0) < 45; }).length;
   var nOrange = rows.filter(function(r) { return (r.overdueDays || 0) >= 15 && (r.overdueDays || 0) < 30; }).length;
+  var nYellow = rows.filter(function(r) { return (r.overdueDays || 0) > 0 && (r.overdueDays || 0) < 15; }).length;
   var pct = function(k) { return n ? ((k / n) * 100) : 0; };
   var scopeLabel = tmProjFilter ? '此標案逾期任務' : (tmScope === 'mine' ? '我的逾期任務' : '逾期任務');
   box.classList.add('show');
@@ -9818,8 +9819,9 @@ function renderTmSummary(rows) {
       + '<div style="width:' + pct(nDeep) + '%;background:#B42318"></div>'
       + '<div style="width:' + pct(nRed) + '%;background:#D9534A"></div>'
       + '<div style="width:' + pct(nOrange) + '%;background:#E58F26"></div>'
+      + '<div style="width:' + pct(nYellow) + '%;background:#D4A400"></div>'
       + '</div>'
-      + '<div class="tm-dist-legend">45 天以上 ' + nDeep + '・30–44 天 ' + nRed + '・15–29 天 ' + nOrange + '</div></div>';
+      + '<div class="tm-dist-legend">45 天以上 ' + nDeep + '・30–44 天 ' + nRed + '・15–29 天 ' + nOrange + '・1–14 天 ' + nYellow + '</div></div>';
 }
 
 function tmTimelineSpan(rows) {
