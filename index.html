@@ -48,6 +48,7 @@ input::placeholder,textarea::placeholder{color:var(--t3);opacity:1}
 #m-proj-picker-mount{display:none;flex:1;min-width:0;max-width:none}
 #m-proj-picker-mount .proj-picker{margin:0}
 #m-proj-picker-mount .proj-picker-btn{padding:7px 10px;font-size:14px}
+.m-nav-btn svg{width:18px;height:18px;display:block}
 .m-nav-btn{display:none;width:40px;height:36px;align-items:center;justify-content:center;border:1px solid var(--border);border-radius:var(--rs);background:var(--sf2);color:var(--text);font-size:20px;line-height:1;cursor:pointer;flex-shrink:0;font-family:inherit;padding:0}
 .m-nav-btn:active{background:var(--accent);color:#fff;border-color:var(--accent)}
 .m-nav-backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:400}
@@ -1694,6 +1695,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
     </div>
     <ul class="pay-fix-list">
       <li>狀態卡在「審批中」但 Lark 已通過 → 改為已核銷</li>
+      <li>Lark 已撤回／拒絕，但列表仍「審批中」 → 改為封存</li>
       <li>Lark 有、Base 沒有 → 補建並核銷</li>
       <li>同步寫入支出明細／會計後台</li>
     </ul>
@@ -1742,7 +1744,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
   <div id="m-proj-picker-mount" aria-label="選擇標案"></div>
   <div class="topbar-actions">
     <button type="button" class="tbar-help" id="btn-manual" onclick="toggleManualDrawer()" title="在右側開啟操作手冊（可邊看邊操作）">操作手冊</button>
-    <button type="button" class="m-nav-btn" id="m-nav-btn" onclick="toggleMobileNav()" aria-label="選單">☰</button>
+    <button type="button" class="m-nav-btn" id="m-nav-btn" onclick="toggleMobileNav()" aria-label="選單"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M4 6.5h16M4 12h16M4 17.5h16"/></svg></button>
   </div>
 </div>
 
@@ -17579,9 +17581,15 @@ function getPaymentPendingApproverLabel(f, status, rec) {
   if (name === '待簽核' || name === '審批中' || name === '待同步') name = '';
   if (status === '審批中' && name) return name;
   if (status === '審批中') {
-    if (meta.instanceCode) return '簽核人同步中';
+    var closed = String(meta.approvalStatus || '').toUpperCase();
+    if (closed === 'CANCELED' || closed === 'CANCELLED' || closed === 'REJECTED' || closed === 'DELETED' || closed === 'TERMINATED') {
+      return '已結束・待改封存';
+    }
+    // 欄位或 meta 任一有審批編號，就不要再顯示「待同步」
+    if (meta.instanceCode || paymentApprovalInstanceCode(f, rec)) return '簽核人同步中';
     return '待同步';
   }
+  if (status === '封存') return '已撤回／結束';
   return '—';
 }
 
@@ -17756,7 +17764,7 @@ function fixPaymentApprovalGaps() {
     setPayFixBusy(true);
     showPayFixRunningDialog();
     setPayFixStatus('開始掃描…');
-    var totals = { repaired: 0, imported: 0, finalized: 0, foundStuck: 0, foundOrphan: 0, errors: [] };
+    var totals = { repaired: 0, imported: 0, finalized: 0, archived: 0, foundStuck: 0, foundOrphan: 0, foundArchive: 0, errors: [] };
     var offset = 0;
     var pass = 0;
     var listedTotal = 0;
@@ -17791,6 +17799,7 @@ function fixPaymentApprovalGaps() {
       if (carry) {
         body.pendingStuck = carry.stuck;
         body.pendingOrphans = carry.orphans;
+        body.pendingArchive = carry.archive;
         body.resumeOffset = carry.resumeOffset;
         body.offset = carry.offset;
       }
@@ -17801,6 +17810,7 @@ function fixPaymentApprovalGaps() {
           var found = fix.found || {};
           totals.foundStuck += found.stuckStatus || 0;
           totals.foundOrphan += found.orphanApprovals || 0;
+          totals.foundArchive += found.toArchive || 0;
         }
         if (fix.repair) {
           totals.repaired += fix.repair.repaired || 0;
@@ -17811,19 +17821,25 @@ function fixPaymentApprovalGaps() {
           totals.finalized += fix.import.finalized || 0;
           (fix.import.errors || []).forEach(function(e) { totals.errors.push(e); });
         }
+        if (fix.archive) {
+          totals.archived += fix.archive.archived || 0;
+          (fix.archive.errors || []).forEach(function(e) { totals.errors.push(e); });
+        }
         var listed = (fix.summary && fix.summary.approvalListed) || listedTotal;
         if (listed) listedTotal = listed;
         var end = (fix.summary && fix.summary.slice) || '';
         var doneN = parsePayFixSliceEnd(end);
         var pendS = fix.pendingStuck || [];
         var pendO = fix.pendingOrphans || [];
-        var deferNote = (pendS.length || pendO.length) ? '，尚有待修' : '';
+        var pendA = fix.pendingArchive || [];
+        var deferNote = (pendS.length || pendO.length || pendA.length) ? '，尚有待修' : '';
         setPayFixStatus('已處理 ' + (end || offset) + (listed ? '／共 ' + listed + ' 筆' : '') + deferNote);
         if (listed || doneN) setPayFixProgressByCounts(doneN || listed, listed || doneN);
-        if (pendS.length || pendO.length) {
+        if (pendS.length || pendO.length || pendA.length) {
           carry = {
             stuck: pendS,
             orphans: pendO,
+            archive: pendA,
             resumeOffset: fix.resumeOffset == null ? null : fix.resumeOffset,
             offset: carry ? carry.offset : offset
           };
@@ -17840,16 +17856,25 @@ function fixPaymentApprovalGaps() {
 
     return step().then(function() {
       _lastPaymentApprovalSyncAt = 0;
-      return syncTables(['payments', 'expenses']).catch(function() { return null; }).then(function() {
+      // 再跑一輪撤回／拒絕封存，避免漏掃段落
+      return fetch(apiUrl('action=archive-closed-payment-approvals')).then(function(r) { return r.json(); }).then(function(res) {
+        if (res && res.ok && res.archive && res.archive.archived) {
+          totals.archived += res.archive.archived || 0;
+        }
+        return null;
+      }).catch(function() { return null; }).then(function() {
+        return syncTables(['payments', 'expenses']).catch(function() { return null; });
+      }).then(function() {
         return syncPaymentApprovals(true).catch(function() { return null; });
       }).then(function() {
         renderPaymentsList();
         renderAccountingPage();
         var msg = '核銷 ' + totals.repaired + ' 筆、補建 ' + totals.imported
-          + ' 筆（其中核銷 ' + totals.finalized + '）'
-          + '；掃描到卡住 ' + totals.foundStuck + '、漏建 ' + totals.foundOrphan + '。';
+          + ' 筆（其中核銷 ' + totals.finalized + '）、封存撤回／拒絕 ' + totals.archived + ' 筆'
+          + '；掃描到卡住 ' + totals.foundStuck + '、漏建 ' + totals.foundOrphan
+          + '、待封存 ' + totals.foundArchive + '。';
         if (totals.errors.length) msg += ' 另有 ' + totals.errors.length + ' 筆錯誤。';
-        setPayFixStatus('完成：核銷 ' + totals.repaired + '／補建 ' + totals.imported);
+        setPayFixStatus('完成：核銷 ' + totals.repaired + '／補建 ' + totals.imported + '／封存 ' + totals.archived);
         showPayFixResultDialog(true, msg);
       });
     }).catch(function(err) {

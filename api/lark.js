@@ -6750,6 +6750,7 @@ async function auditPaymentApprovalCoverage(tenantToken, opts) {
     linked: [],
     orphanApprovals: [],
     stuckStatus: [],
+    toArchive: [],
     rejectedOrCanceled: [],
     pendingInLark: [],
     errors: [],
@@ -6844,11 +6845,6 @@ async function auditPaymentApprovalCoverage(tenantToken, opts) {
       startDate: startLabel
     };
 
-    if (canceled) {
-      out.rejectedOrCanceled.push(row);
-      continue;
-    }
-
     let rec = byCode[String(ic).toUpperCase()] || null;
     let matchHow = rec ? 'instanceCode' : '';
     if (!rec) {
@@ -6873,6 +6869,27 @@ async function auditPaymentApprovalCoverage(tenantToken, opts) {
           break;
         }
       }
+    }
+
+    // 撤回／拒絕：仍要對上 Base，交給修復改成「封存」（舊邏輯直接 continue 會漏掉）
+    if (canceled) {
+      out.rejectedOrCanceled.push(row);
+      if (rec && isPaymentPendingStatus(paymentRecordStatus(rec.fields || {}))) {
+        usedBaseIds[rec.record_id] = 1;
+        out.toArchive.push({
+          recordId: rec.record_id,
+          baseStatus: paymentRecordStatus(rec.fields || {}) || '審批中',
+          matchHow: matchHow,
+          instanceCode: ic,
+          serial: serial,
+          approvalStatus: st || 'CANCELED',
+          amount: amount || paymentAmountNumber(rec.fields || {}),
+          payee: payee || String((rec.fields || {})['支付對象'] || '').slice(0, 40),
+          reason: reason || String((rec.fields || {})['事由'] || '').slice(0, 60),
+          why: 'Lark 已撤回／拒絕／取消，Base 仍審批中'
+        });
+      }
+      continue;
     }
 
     if (!rec) {
@@ -6915,6 +6932,7 @@ async function auditPaymentApprovalCoverage(tenantToken, opts) {
     linked: out.linked.length,
     orphanApprovals: out.orphanApprovals.length,
     stuckStatus: out.stuckStatus.length,
+    toArchive: out.toArchive.length,
     pendingInLark: out.pendingInLark.length,
     rejectedOrCanceled: out.rejectedOrCanceled.length,
     notScannedYet: Math.max(0, out.approvalListed - end)
@@ -7409,11 +7427,13 @@ async function fixPaymentApprovalGapsSlice(tenantToken, opts) {
 
   const incomingStuck = normalizePendingStuck(opts.pendingStuck);
   const incomingOrphans = normalizePendingOrphans(opts.pendingOrphans);
-  const hasCarry = incomingStuck.length > 0 || incomingOrphans.length > 0;
+  const incomingArchive = normalizePendingStuck(opts.pendingArchive);
+  const hasCarry = incomingStuck.length > 0 || incomingOrphans.length > 0 || incomingArchive.length > 0;
 
   let coverage = null;
   let stuckRows = incomingStuck.slice();
   let orphanCodes = incomingOrphans.slice();
+  let archiveRows = incomingArchive.slice();
   let resumeOffset = parseResumeOffset(opts.resumeOffset);
 
   if (!hasCarry) {
@@ -7425,6 +7445,7 @@ async function fixPaymentApprovalGapsSlice(tenantToken, opts) {
     const orphans = (coverage.orphanApprovals || []).filter(function(o) { return o && o.approved; });
     stuckRows = normalizePendingStuck(coverage.stuckStatus || []);
     orphanCodes = normalizePendingOrphans(orphans);
+    archiveRows = normalizePendingStuck(coverage.toArchive || []);
     resumeOffset = coverage.summary && coverage.summary.nextOffset != null
       ? coverage.summary.nextOffset
       : null;
@@ -7444,18 +7465,24 @@ async function fixPaymentApprovalGapsSlice(tenantToken, opts) {
     found: coverage ? {
       orphanApprovals: orphanCodes.length,
       stuckStatus: stuckRows.length,
+      toArchive: archiveRows.length,
       linked: (coverage.linked || []).length,
-      pendingInLark: (coverage.pendingInLark || []).length
+      pendingInLark: (coverage.pendingInLark || []).length,
+      rejectedOrCanceled: (coverage.rejectedOrCanceled || []).length
     } : {
       orphanApprovals: 0,
       stuckStatus: 0,
+      toArchive: 0,
       linked: 0,
-      pendingInLark: 0
+      pendingInLark: 0,
+      rejectedOrCanceled: 0
     },
     repair: null,
     import: null,
+    archive: { requested: 0, archived: 0, details: [], errors: [] },
     pendingStuck: [],
     pendingOrphans: [],
+    pendingArchive: [],
     resumeOffset: resumeOffset,
     nextOffset: resumeOffset
   };
@@ -7463,13 +7490,16 @@ async function fixPaymentApprovalGapsSlice(tenantToken, opts) {
   if (dryRun) {
     out.stuckPreview = stuckRows.slice(0, 20);
     out.orphanPreview = orphanCodes.slice(0, 20).map(function(code) { return { instanceCode: code }; });
+    out.archivePreview = archiveRows.slice(0, 20);
     return out;
   }
 
   const stuckNow = [];
   const orphanNow = [];
+  const archiveNow = [];
   if (stuckRows.length && !overBudget()) stuckNow.push(stuckRows.shift());
   if (orphanCodes.length && !overBudget()) orphanNow.push(orphanCodes.shift());
+  if (archiveRows.length && !overBudget()) archiveNow.push(archiveRows.shift());
 
   if (stuckNow.length) {
     // coverage 已確認 Lark 通過；帶 trustApproved 避免重複打詳情 API
@@ -7488,15 +7518,37 @@ async function fixPaymentApprovalGapsSlice(tenantToken, opts) {
     out.import = emptyPaymentImportResult();
   }
 
-  const deferred = stuckRows.length + orphanCodes.length;
+  // 撤回／拒絕／取消：Base 改封存
+  out.archive.requested = archiveNow.length;
+  for (let ai = 0; ai < archiveNow.length; ai++) {
+    const row = archiveNow[ai];
+    try {
+      await writePaymentStatus(tenantToken, row.recordId, '封存');
+      out.archive.archived++;
+      out.archive.details.push({
+        recordId: row.recordId,
+        instanceCode: row.instanceCode || '',
+        status: '封存'
+      });
+    } catch (e) {
+      out.archive.errors.push({
+        recordId: row.recordId,
+        error: e.message || String(e)
+      });
+    }
+  }
+
+  const deferred = stuckRows.length + orphanCodes.length + archiveRows.length;
   out.pendingStuck = stuckRows;
   out.pendingOrphans = orphanCodes;
+  out.pendingArchive = archiveRows;
   out.deferred = deferred;
   if (deferred && expectCarry) {
     out.nextOffset = offset;
   } else {
     out.pendingStuck = [];
     out.pendingOrphans = [];
+    out.pendingArchive = [];
     out.nextOffset = resumeOffset;
   }
   return out;
@@ -11964,6 +12016,7 @@ export default async function handler(req, res) {
           expectCarry: b.expectCarry === true || b.expectCarry === 1 || String(b.expectCarry || q.expectCarry || '') === '1',
           pendingStuck: Array.isArray(b.pendingStuck) ? b.pendingStuck : undefined,
           pendingOrphans: Array.isArray(b.pendingOrphans) ? b.pendingOrphans : undefined,
+          pendingArchive: Array.isArray(b.pendingArchive) ? b.pendingArchive : undefined,
           resumeOffset: b.resumeOffset != null ? b.resumeOffset : q.resumeOffset,
           approvalListed: b.approvalListed != null ? b.approvalListed : q.approvalListed
         });
