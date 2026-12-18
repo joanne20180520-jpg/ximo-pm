@@ -737,8 +737,10 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .gtr.gtr-sum{cursor:pointer;background:#f7f6f3}
 .gtr.gtr-sum:hover{background:#f1efe9}
 .gbar{position:absolute;height:18px;border-radius:4px;display:flex;align-items:center;padding:0 6px;font-size:13px;color:#3d4650;background:#d5dde6;white-space:nowrap;overflow:hidden;font-weight:600;cursor:pointer;min-width:4px;pointer-events:auto;z-index:2}
+.gbar.gbar-doing{background:#f0c43a;color:#3d3208}
+.gbar.gbar-pending{background:#4f8fd4;color:#fff}
 .gbar.overdue{background:#d4534c;color:#fff}
-.gbar.gbar-done{background:#eceae6;color:#9a958d;font-weight:500}
+.gbar.gbar-done{background:#eceae6;color:#9a958d;font-weight:500;text-decoration:line-through}
 .gbar.gbar-fade-left{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 100%);mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 100%)}
 .gbar.gbar-fade-right{-webkit-mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 14px),transparent 100%);mask-image:linear-gradient(90deg,#000 0,#000 calc(100% - 14px),transparent 100%)}
 .gbar.gbar-fade-left.gbar-fade-right{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 14px),transparent 100%)}
@@ -5204,6 +5206,8 @@ function paintGantt(key,proj,vs,ve,total,cw){
     var cls = '';
     if (bar.done) cls += ' gbar-done';
     else if (bar.overdue) cls += ' overdue';
+    else if (bar.pending) cls += ' gbar-pending';
+    else cls += ' gbar-doing';
     return cls;
   }
   function ganttLabelFits(label, widthPx) {
@@ -10107,7 +10111,7 @@ function mergeGanttBars(bars) {
     if (!hit) {
       map[key] = {
         s: bar.s, e: bar.e, l: bar.l, desc: bar.desc || '',
-        id: bar.id, overdue: !!bar.overdue, done: !!bar.done,
+        id: bar.id, overdue: !!bar.overdue, done: !!bar.done, pending: !!bar.pending,
         design: !!bar.design, count: 1
       };
       order.push(key);
@@ -10118,6 +10122,7 @@ function mergeGanttBars(bars) {
     if (bar.e && (!hit.e || bar.e > hit.e)) hit.e = bar.e;
     if (bar.overdue) hit.overdue = true;
     if (!bar.done) hit.done = false;
+    if (!bar.pending) hit.pending = false;
     if (bar.desc && String(hit.desc).indexOf(bar.desc) < 0) {
       hit.desc = hit.desc ? (hit.desc + '\n' + bar.desc) : bar.desc;
     }
@@ -10239,6 +10244,7 @@ function renderGanttFromData() {
           id: t.record_id,
           overdue: !tDone && tProg < 100 && dueDiff !== null && dueDiff < 0,
           done: tDone,
+          pending: !tDone && tf['進度狀態'] !== '暫停' && tProg <= 0 && !/進行中/.test(String(tf['進度狀態'] || '')),
           taskFields: tf
         });
       });
@@ -10249,10 +10255,11 @@ function renderGanttFromData() {
         var dName = getDesignDisplayName(df) || '設計';
         var range = getDesignBarRange(df);
         if (!range.start || !range.end) return;
-        var dProg = parseProgressVal(df['進度狀態'], df['進度數值']);
+        var dStatus = df['進度狀態'] || getDesignProgressStatus(df);
+        var dProg = parseProgressVal(dStatus, df['進度數值']);
         var dueTs = df['成品交付日'] || df['完稿交付日'] || df['初稿交付日'];
         var dueDiff = dueTs ? getDueDayDiff(dueTs) : null;
-        var dDone = dProg >= 100 || df['進度狀態'] === '已完成';
+        var dDone = dProg >= 100 || dStatus === '已完成';
         bars.push({
           s: toDateStr(range.start),
           e: toDateStr(range.end),
@@ -10263,6 +10270,7 @@ function renderGanttFromData() {
           id: d.record_id,
           overdue: !dDone && dProg < 100 && dueDiff !== null && dueDiff < 0,
           done: dDone,
+          pending: !dDone && dStatus !== '暫停' && dProg <= 0 && !/進行中/.test(String(dStatus || '')),
           taskFields: df
         });
       });
