@@ -7255,8 +7255,9 @@ function showProjectsMissingPm() {
   alert(names.length ? ('尚未指定主PM：\n' + names.join('\n')) : '每個標案都已有主PM');
 }
 function workitemsForEditor() {
-  if (!isPMRole() || isAdminRole()) return workitemsData;
-  return workitemsData.filter(function(w) { return isWorkitemMine(w); });
+  var list = workitemsData.filter(function(w) { return !isWorkitemOnArchivedProject(w); });
+  if (!isPMRole() || isAdminRole()) return list;
+  return list.filter(function(w) { return isWorkitemMine(w); });
 }
 function workitemsForTaskForm() {
   return workitemsData.filter(function(w) {
@@ -8731,7 +8732,9 @@ function saveSelectedProjects() {
 function pruneSelectedProjects() {
   if (!selectedProjectIds.size || !projectsData.length) return;
   var valid = {};
-  projectsData.forEach(function(p) { valid[p.record_id] = true; });
+  projectsData.forEach(function(p) {
+    if (isProjectVisible(p)) valid[p.record_id] = true;
+  });
   var changed = false;
   selectedProjectIds.forEach(function(id) {
     if (!valid[id]) { selectedProjectIds.delete(id); changed = true; }
@@ -8750,7 +8753,10 @@ function ensureDefaultProjectSelection() {
   projectsData.forEach(function(rec) {
     if (projectOwnedByLoginUser(rec)) selectedProjectIds.add(rec.record_id);
   });
-  keep.forEach(function(id) { selectedProjectIds.add(id); });
+  keep.forEach(function(id) {
+    var rec = projectsData.find(function(p) { return p.record_id === id; });
+    if (rec && isProjectVisible(rec)) selectedProjectIds.add(id);
+  });
   projectSelectNeedsDefault = false;
   saveSelectedProjects();
 }
@@ -9059,8 +9065,8 @@ function getFilteredTaskItems() {
     var wiId = wiIds[0] || null;
     var wi = wiId ? wiMap[wiId] : null;
     var projName = wi ? (wi.project || '其他') : '其他';
-    var projRec = projectsData.find(function(p) { return (p.fields['標案名稱'] || '') === projName; });
-    if (projRec && !isProjectVisible(projRec)) return;
+    if (isTaskOnArchivedProject(rec)) return;
+    var projRec = findProjectByName(projName);
     if (projRec && selectedProjectIds.size && !isProjectSelected(projRec)) return;
     if (!isTaskAssignedToMe(f['負責人'])) return;
     var progress = parseProgressVal(f['進度狀態'], f['進度數值']);
@@ -9352,6 +9358,7 @@ function buildTodoTaskItems(scope) {
     var f = rec.fields;
     var progress = parseProgressVal(f['進度狀態'], f['進度數值']);
     if (progress >= 100) return;
+    if (isTaskOnArchivedProject(rec)) return;
     var dueTs = f['預計完成日'];
     if (!dueTs) return;
     var diff = getDueDayDiff(dueTs);
@@ -9624,6 +9631,7 @@ function collectTaskManageRows(scope) {
   var rows = [];
   tasksData.forEach(function(rec) {
     var f = rec.fields || {};
+    if (isTaskOnArchivedProject(rec)) return;
     if (scope === 'mine' && !isTaskAssignedToMe(f['負責人'])) return;
     var progress = parseProgressVal(f['進度狀態'], f['進度數值']);
     var status = f['進度狀態'] || '未開始';
@@ -10347,9 +10355,10 @@ function getTasksWithIncompleteTime() {
     var wiId = wiIds[0] || null;
     var wi = wiId ? wiMap[wiId] : null;
     var projName = wi ? (wi.project || '其他') : '其他';
-    var projRec = projectsData.find(function(p) { return (p.fields['標案名稱'] || '') === projName; });
+    if (isTaskOnArchivedProject(rec)) return;
+    var projRec = findProjectByName(projName);
     if (projRec) {
-      if (!isProjectVisible(projRec) || !isProjectSelected(projRec)) return;
+      if (!isProjectSelected(projRec)) return;
     } else if (selectedProjectIds.size) {
       return;
     }
@@ -11113,7 +11122,7 @@ function fillMilestoneProjSelect() {
     });
     if (!pick) {
       projectsData.forEach(function(rec) {
-        if (pick || !isProjectSelected(rec)) return;
+        if (pick || !isProjectVisible(rec) || !isProjectSelected(rec)) return;
         pick = rec.record_id;
       });
     }
@@ -13387,6 +13396,7 @@ function getPhotoTaskCandidates() {
   var list = [];
   function add(task) {
     if (!task || !task.record_id || seen[task.record_id]) return;
+    if (isTaskOnArchivedProject(task)) return;
     if (!canEditTask(task)) return;
     seen[task.record_id] = 1;
     list.push(task);
@@ -14003,6 +14013,7 @@ function getDailyLogTaskItems() {
     var wi = wiId ? wiMap[wiId] : null;
     var projName = (wi && wi.project) ? String(wi.project).trim() : '';
     if (!projName || projName === '其他') return;
+    if (isTaskOnArchivedProject(rec)) return;
     var split = splitTaskTitleDesc(f['任務名稱'], taskDescFromFields(f));
     items.push({
       id: rec.record_id,
@@ -14040,6 +14051,7 @@ function getDailyLogDesignItems() {
     var wi = wiId ? wiMap[wiId] : null;
     var projName = (wi && wi.project) ? String(wi.project).trim() : '';
     if (!projName || projName === '其他') return;
+    if (isDesignOnArchivedProject(rec)) return;
     items.push({
       id: rec.record_id,
       kind: 'design',
@@ -14147,7 +14159,10 @@ function journalTaskNames(rec, keys) {
   var f = rec.fields || {};
   for (var i = 0; i < keys.length; i++) {
     var field = f[keys[i]];
-    var ids = getLinkIds(field);
+    var ids = getLinkIds(field).filter(function(id) {
+      var taskRec = tasksData.find(function(t) { return t.record_id === id; });
+      return !(taskRec && isTaskOnArchivedProject(taskRec));
+    });
     if (!ids.length) continue;
     var names = ids.map(function(id) { return journalTaskDisplayName(id); }).filter(Boolean);
     if (names.length) return names.join('、');
@@ -15570,13 +15585,18 @@ function journalCardRow(label, val, type) {
 }
 
 function journalCardTaskItems(rec, fieldKey, label, type) {
-  var ids = getLinkIds((rec.fields || {})[fieldKey]);
+  var ids = getLinkIds((rec.fields || {})[fieldKey]).filter(function(taskId) {
+    var taskRec = tasksData.find(function(t) { return t.record_id === taskId; });
+    return !(taskRec && isTaskOnArchivedProject(taskRec));
+  });
   if (!ids.length) return '';
   var notes = (parseDesignCategories(rec).taskNotes) || {};
   var html = '<div class="jc-row' + (type === 'block' ? ' block' : '') + '">';
   html += '<span class="jc-lbl ' + type + '">' + label + '</span>';
   html += '<div class="jc-val">';
   ids.forEach(function(taskId) {
+    var taskRec = tasksData.find(function(t) { return t.record_id === taskId; });
+    if (taskRec && isTaskOnArchivedProject(taskRec)) return;
     var ctx = getTaskContext(taskId);
     var desc = ctx ? taskDescFromFields(ctx.f) : '';
     html += '<div>';
@@ -15599,6 +15619,8 @@ function journalCardBlockedTasks(rec) {
   var notes = (parseDesignCategories(rec).taskNotes) || {};
   var html = '';
   blockIds.forEach(function(taskId) {
+    var taskRec = tasksData.find(function(t) { return t.record_id === taskId; });
+    if (taskRec && isTaskOnArchivedProject(taskRec)) return;
     var ctx = getTaskContext(taskId);
     var desc = ctx ? taskDescFromFields(ctx.f) : '';
     var name = journalTaskDisplayName(taskId);
@@ -15646,6 +15668,7 @@ function getActiveBlockedTaskItems() {
     });
   });
   return Object.values(byTask).filter(function(item) {
+    if (isArchivedProjectName(item.projName)) return false;
     return journalProjectInScope(item.projName);
   }).sort(function(a, b) { return b.ts - a.ts; });
 }
@@ -15793,7 +15816,10 @@ function renderJournalFeedEntry(rec, opts) {
     html += '<span class="av ' + avatarClass(author) + '">' + personInitial(author) + '</span>';
     html += '<span class="jn">' + escHtml(author) + '</span>';
   }
-  if (c.proj) html += '<span class="jpt" style="background:' + color + '">' + escHtml(c.proj) + '</span>';
+  var projTag = String(c.proj || '').split('、').map(function(n) { return n.trim(); }).filter(function(n) {
+    return n && !isArchivedProjectName(n);
+  }).join('、');
+  if (projTag) html += '<span class="jpt" style="background:' + color + '">' + escHtml(projTag) + '</span>';
   if (c.hasBlock) html += '<span class="jblk">卡關</span>';
   if (opts.showDate && dateStr) html += '<span class="jc-date">' + dateStr + '</span>';
   html += '</div><div class="jc-rows">';
@@ -16037,7 +16063,10 @@ function collectJournalPersonData(rec, personName, opts) {
   }
   function mapTasks(fieldKey) {
     var notes = (parseDesignCategories(rec).taskNotes) || {};
-    return getLinkIds(rec.fields[fieldKey]).map(function(id) {
+    return getLinkIds(rec.fields[fieldKey]).filter(function(id) {
+      var taskRec = tasksData.find(function(t) { return t.record_id === id; });
+      return !(taskRec && isTaskOnArchivedProject(taskRec));
+    }).map(function(id) {
       var ctx = getTaskContext(id);
       return {
         id: id,
@@ -16053,7 +16082,10 @@ function collectJournalPersonData(rec, personName, opts) {
   var done = mapTasks('已完成今日任務');
   var doing = mapTasks('進行中任務');
   var tomorrow = mapTasks('明日預計任務');
-  var blocks = getLinkIds(rec.fields['卡關任務']).map(function(id) {
+  var blocks = getLinkIds(rec.fields['卡關任務']).filter(function(id) {
+    var taskRec = tasksData.find(function(t) { return t.record_id === id; });
+    return !(taskRec && isTaskOnArchivedProject(taskRec));
+  }).map(function(id) {
     var ctx = getTaskContext(id);
     var notes = (parseDesignCategories(rec).taskNotes) || {};
     return {
@@ -16070,6 +16102,7 @@ function collectJournalPersonData(rec, personName, opts) {
   });
   var ownLog = journalNamesSamePerson(personName, getMyPersonName());
   var projects = groupJournalTasksByProject(done, doing, blocks, tomorrow).filter(function(proj) {
+    if (isArchivedProjectName(proj.name)) return false;
     if (ownLog) return true;
     return journalProjectInScope(proj.name);
   });
@@ -16566,6 +16599,8 @@ function renderJournalDashboard(area) {
     var ownEntry = journalPersonMatches(rec, getMyPersonName());
     function countScoped(key) {
       return getLinkIds(rec.fields[key]).filter(function(id) {
+        var taskRec = tasksData.find(function(t) { return t.record_id === id; });
+        if (taskRec && isTaskOnArchivedProject(taskRec)) return false;
         if (ownEntry) return true;
         return taskIdInJournalScope(id);
       }).length;
@@ -18057,7 +18092,9 @@ function renderPaymentsList() {
     var range = payListRangeForPreset(payListPreset);
     syncPayListRangeInputs(range.from, range.to);
   }
-  var listed = (paymentsData || []).filter(isListedPaymentRecord);
+  var listed = (paymentsData || []).filter(function(rec) {
+    return isListedPaymentRecord(rec) && !isPaymentOnArchivedProject(rec.fields || {});
+  });
   syncPayProjectFilterOptions(listed);
   if (!listed.length) {
     area.innerHTML = '<div class="pay-list-empty">尚無已送出的付款申請</div>';
@@ -18168,6 +18205,7 @@ function buildAccountingProjectRows() {
   }
   listSettledAccountingPayments().forEach(function(rec) {
     var f = rec.fields || {};
+    if (isPaymentOnArchivedProject(f)) return;
     var name = getPaymentProjectName(f) || '未分標案';
     var row = ensure(name);
     var amount = parseFloat(f['付款總金額']) || 0;
@@ -18183,6 +18221,7 @@ function buildAccountingProjectRows() {
     var f = rec.fields || {};
     if (expenseLinkedPaymentId(f)) return;
     var name = resolveProjectName(f['所數標案'] || f['所屬標案']) || getPaymentProjectName(f) || '未分標案';
+    if (isArchivedProjectName(name) || isPaymentOnArchivedProject(f)) return;
     var row = ensure(name);
     var amount = parseFloat(f['實際金額']) || 0;
     row.total += amount;
@@ -20637,6 +20676,67 @@ function isProjectVisible(rec) {
   return !isProjectArchived(rec);
 }
 
+function findProjectByName(name) {
+  var n = String(name || '').trim();
+  if (!n || n === '其他' || n === '—') return null;
+  return projectsData.find(function(p) {
+    var pn = p && p.fields ? p.fields['標案名稱'] : '';
+    return (pn || '') === n || fieldTextValue(pn) === n;
+  }) || null;
+}
+
+function isArchivedProjectName(name) {
+  var rec = findProjectByName(name);
+  return !!(rec && isProjectArchived(rec));
+}
+
+function isWorkitemOnArchivedProject(wi) {
+  if (!wi) return false;
+  var proj = typeof getProjectForWorkItem === 'function' ? getProjectForWorkItem(wi) : null;
+  if (proj) return isProjectArchived(proj);
+  return isArchivedProjectName(typeof getProjectNameFromWi === 'function' ? getProjectNameFromWi(wi) : '');
+}
+
+function isTaskOnArchivedProject(taskRec) {
+  if (!taskRec || !taskRec.fields) return false;
+  var proj = typeof projectOfTask === 'function' ? projectOfTask(taskRec) : null;
+  if (proj) return isProjectArchived(proj);
+  var taskProjIds = getLinkIds(taskRec.fields['所數標案'] || taskRec.fields['所屬標案']);
+  if (taskProjIds[0]) {
+    var taskProj = projectsData.find(function(p) { return p.record_id === taskProjIds[0]; });
+    if (taskProj) return isProjectArchived(taskProj);
+  }
+  var taskProjName = typeof resolveProjectName === 'function'
+    ? resolveProjectName(taskRec.fields['所數標案'] || taskRec.fields['所屬標案'])
+    : '';
+  if (isArchivedProjectName(taskProjName)) return true;
+  var wiIds = getLinkIds(taskRec.fields['所屬工作項目']);
+  var wi = wiIds[0] ? workitemsData.find(function(w) { return w.record_id === wiIds[0]; }) : null;
+  return isWorkitemOnArchivedProject(wi);
+}
+
+function isDesignOnArchivedProject(designRec) {
+  if (!designRec || !designRec.fields) return false;
+  var wiIds = getLinkIds(designRec.fields['所屬工作項目']);
+  var wi = wiIds[0] ? workitemsData.find(function(w) { return w.record_id === wiIds[0]; }) : null;
+  return isWorkitemOnArchivedProject(wi);
+}
+
+function isPaymentOnArchivedProject(f) {
+  f = f || {};
+  var ids = getLinkIds(f['所屬標案'] || f['所數標案']);
+  if (ids[0]) {
+    var rec = projectsData.find(function(p) { return p.record_id === ids[0]; });
+    if (rec) return isProjectArchived(rec);
+  }
+  var name = typeof getPaymentProjectName === 'function' ? getPaymentProjectName(f) : '';
+  return isArchivedProjectName(name);
+}
+
+function visibleProjectsList() {
+  return projectsData.filter(function(p) { return isProjectVisible(p); });
+}
+
 function projectInMyScope(rec) {
   if (!rec || isProjectArchived(rec)) return false;
   if (!isPMRole() || isAdminRole()) return true;
@@ -20679,6 +20779,7 @@ function projectByJournalName(name) {
   return projectsData.find(function(p) { return (p.fields['標案名稱'] || '') === n; }) || null;
 }
 function journalProjectInScope(projName) {
+  if (isArchivedProjectName(projName)) return false;
   if (!journalMineOnlyOn()) return true;
   if (!isPMRole() || isAdminRole()) return true;
   var rec = projectByJournalName(projName);
@@ -21916,6 +22017,7 @@ function onNwProjChange() {
 function openEditWorkItem(wiId) {
   var rec = workitemsData.find(function(r){ return r.record_id === wiId; });
   if (!rec) return;
+  if (isWorkitemOnArchivedProject(rec)) return;
   if (!requireManageProject(getProjectForWorkItem(rec))) return;
   editingWiId = wiId;
   var f = rec.fields;
@@ -22022,6 +22124,7 @@ function saveEditWorkItem() {
 function openEditProject(projId) {
   var rec = projectsData.find(function(r){ return r.record_id === projId; });
   if (!rec) return;
+  if (isProjectArchived(rec)) return;
   if (!requireManageProject(rec)) return;
   editingProjId = projId;
   var f = rec.fields;
@@ -23069,9 +23172,9 @@ function fillExpenseWorkitems(projId, targetId) {
   var items = [];
   if (projId) {
     var rec = projectsData.find(function(p) { return p.record_id === projId; });
-    items = rec ? getWorkitemsForProject(rec) : [];
+    items = rec && isProjectVisible(rec) ? getWorkitemsForProject(rec) : [];
   } else {
-    items = workitemsData.slice();
+    items = workitemsData.filter(function(w) { return !isWorkitemOnArchivedProject(w); });
   }
   fillSelectOptions(sel,
     items.map(function(w) { return w.fields['工作項目名稱'] || ''; }),
@@ -23107,7 +23210,7 @@ function refreshFormSelects() {
   });
   var projSel = document.getElementById('nw-proj');
   if (projSel) {
-    var manageable = projectsData.filter(function(p) { return canManageProject(p); });
+    var manageable = projectsData.filter(function(p) { return isProjectVisible(p) && canManageProject(p); });
     fillSelectOptions(projSel,
       manageable.map(function(p){ return p.fields['標案名稱'] || '未命名'; }),
       manageable.map(function(p){ return p.record_id; })
@@ -23128,7 +23231,7 @@ function refreshFormSelects() {
   ['ds-wi', 'eb-wi', 'ed-wi'].forEach(function(id) {
     var sel = document.getElementById(id);
     if (sel) {
-      var list = workitemsData;
+      var list = workitemsForTaskForm();
       if (id === 'ds-wi') {
         // 新增設計任務只列目前勾選標案的工作項目；沒勾任何標案時才列全部
         list = selectedProjectIds.size ? taskWis.filter(function(w) {
@@ -23148,13 +23251,15 @@ function refreshFormSelects() {
   ['ex-proj', 'ee-proj'].forEach(function(id) {
     var sel = document.getElementById(id);
     if (!sel) return;
+    var visibleExpProjects = visibleProjectsList();
     fillSelectOptions(sel,
-      projectsData.map(function(p){ return p.fields['標案名稱'] || '未命名'; }),
-      projectsData.map(function(p){ return p.record_id; })
+      visibleExpProjects.map(function(p){ return p.fields['標案名稱'] || '未命名'; }),
+      visibleExpProjects.map(function(p){ return p.record_id; })
     );
   });
   var exProj = document.getElementById('ex-proj');
-  if (exProj) fillExpenseWorkitems(exProj.value || (projectsData[0] && projectsData[0].record_id) || '', 'ex-wi');
+  var firstVisibleExp = visibleProjectsList()[0];
+  if (exProj) fillExpenseWorkitems(exProj.value || (firstVisibleExp && firstVisibleExp.record_id) || '', 'ex-wi');
   var eeProj = document.getElementById('ee-proj');
   if (eeProj && eeProj.options.length) fillEditExpenseWorkitems(eeProj.value || eeProj.options[0].value);
   fillPaymentProjectSelects();
@@ -23179,6 +23284,7 @@ function saveWorkItems() {
   var projId = document.getElementById('nw-proj').value;
   var projRec = projectsData.find(function(p) { return p.record_id === projId; });
   if (!requireManageProject(projRec)) return;
+  if (projRec && !isProjectVisible(projRec)) { alert('此標案已封存，不能新增工作項目'); return; }
 
   var rows = document.querySelectorAll('#sl .srow');
   var items = [];
