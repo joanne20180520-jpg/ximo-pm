@@ -17583,7 +17583,7 @@ function getPaymentPendingApproverLabel(f, status, rec) {
   if (status === '審批中') {
     var closed = String(meta.approvalStatus || '').toUpperCase();
     if (closed === 'CANCELED' || closed === 'CANCELLED' || closed === 'REJECTED' || closed === 'DELETED' || closed === 'TERMINATED') {
-      return '已結束・待改封存';
+      return '同步中';
     }
     // 欄位或 meta 任一有審批編號，就不要再顯示「待同步」
     if (meta.instanceCode || paymentApprovalInstanceCode(f, rec)) return '簽核人同步中';
@@ -17764,7 +17764,7 @@ function fixPaymentApprovalGaps() {
     setPayFixBusy(true);
     showPayFixRunningDialog();
     setPayFixStatus('開始掃描…');
-    var totals = { repaired: 0, imported: 0, finalized: 0, archived: 0, foundStuck: 0, foundOrphan: 0, foundArchive: 0, errors: [] };
+    var totals = { repaired: 0, imported: 0, finalized: 0, archived: 0, foundStuck: 0, foundOrphan: 0, errors: [] };
     var offset = 0;
     var pass = 0;
     var listedTotal = 0;
@@ -17810,7 +17810,6 @@ function fixPaymentApprovalGaps() {
           var found = fix.found || {};
           totals.foundStuck += found.stuckStatus || 0;
           totals.foundOrphan += found.orphanApprovals || 0;
-          totals.foundArchive += found.toArchive || 0;
         }
         if (fix.repair) {
           totals.repaired += fix.repair.repaired || 0;
@@ -17870,9 +17869,8 @@ function fixPaymentApprovalGaps() {
         renderPaymentsList();
         renderAccountingPage();
         var msg = '核銷 ' + totals.repaired + ' 筆、補建 ' + totals.imported
-          + ' 筆（其中核銷 ' + totals.finalized + '）、封存撤回／拒絕 ' + totals.archived + ' 筆'
-          + '；掃描到卡住 ' + totals.foundStuck + '、漏建 ' + totals.foundOrphan
-          + '、待封存 ' + totals.foundArchive + '。';
+          + ' 筆（其中核銷 ' + totals.finalized + '）、已封存撤回／拒絕 ' + totals.archived + ' 筆'
+          + '；掃描到卡住 ' + totals.foundStuck + '、漏建 ' + totals.foundOrphan + '。';
         if (totals.errors.length) msg += ' 另有 ' + totals.errors.length + ' 筆錯誤。';
         setPayFixStatus('完成：核銷 ' + totals.repaired + '／補建 ' + totals.imported + '／封存 ' + totals.archived);
         showPayFixResultDialog(true, msg);
