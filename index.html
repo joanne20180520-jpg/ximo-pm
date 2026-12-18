@@ -9466,7 +9466,7 @@ function updateTodoOverdueChrome(mineOverdueCount) {
   var banner = document.getElementById('todo-overdue-banner');
   if (banner) {
     if (n > 0) {
-      banner.textContent = '你有 ' + n + ' 筆逾期任務（完成或改預計到期日前不會消失）';
+      banner.textContent = '你有 ' + n + ' 筆逾期任務';
       banner.classList.add('show');
     } else {
       banner.textContent = '';
