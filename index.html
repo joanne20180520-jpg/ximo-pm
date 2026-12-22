@@ -854,7 +854,7 @@ body.role-admin #pl-projects .si{cursor:pointer}
 .jboard-list .jc{padding:12px}
 
 /* budget */
-.bo{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:12px 14px;border-bottom:1px solid var(--border)}
+.bo{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:12px 14px;border-bottom:1px solid var(--border)}
 .bi .lb{font-size:12px;color:var(--t3);margin-bottom:2px}
 .bi .vl{font-size:14px;font-weight:600}
 .bbw{padding:0 14px 10px}
@@ -2433,6 +2433,8 @@ button.btn-loading::after{content:'…';margin-left:2px}
   <div class="fg"><label>合約開始日</label><input type="date" id="ep-start"></div>
   <div class="fg"><label>合約結束日</label><input type="date" id="ep-end"></div>
   <div class="fg"><label>合約金額</label><input type="text" class="money-input" id="ep-amount" placeholder="NT$0"></div>
+  <div class="fg"><label>合約擴充金額</label><input type="text" class="money-input" id="ep-expand" placeholder="NT$0"></div>
+  <div class="fg"><label>合約追減金額</label><input type="text" class="money-input" id="ep-reduce" placeholder="NT$0"></div>
   <div class="fg"><label>Wiki 封存位置</label><input type="url" id="ep-wiki-folder" placeholder="https://ajpfe1xdus5o.jp.larksuite.com/wiki/...（須含 https://）">
     <div class="fg-hint" style="font-size:12px;color:var(--t3);margin-top:4px">可貼知識庫首頁（wiki/space/…）、設定頁（wiki/settings/…）或任一目錄頁連結。封存成功後會出現在該知識庫內（不是「與我分享」雲端文件）</div>
   </div>
@@ -5491,7 +5493,7 @@ var PROJECT_COLORS = [
 ];
 
 // ── 從 API 讀取資料 ──
-var APP_BUILD = '20261125v1';
+var APP_BUILD = '20261222v1';
 var DATA_CACHE_KEY = 'ximo-bootstrap-cache-v7';
 var AUTH_CACHE_KEY = 'ximo-auth-cache-v1';
 var DATA_CACHE_MAX_AGE = 5 * 60 * 1000;
@@ -8605,6 +8607,8 @@ function renderBudget() {
     var name = f['標案名稱'] || '未命名';
     var color = PROJECT_COLORS[i % PROJECT_COLORS.length];
     var contract = parseFloat(f['合約金額']) || 0;
+    var expandAmt = parseFloat(f['合約擴充金額']) || 0;
+    var reduceAmt = parseFloat(f['合約追減金額']) || 0;
     var untax = parseFloat(f['合約未稅金額']) || Math.round(contract / 1.05);
     var avail = parseFloat(f['可用成本']) || Math.round(untax / 2);
     var income = 0;
@@ -8634,6 +8638,8 @@ function renderBudget() {
     html += '<div class="dc"><div class="dch"><div class="pdot" style="background:'+color+'"></div><h3>'+name+'</h3></div>'
       +'<div class="bo">'
       +'<div class="bi"><div class="lb">合約金額</div><div class="vl">'+ntf(contract)+'</div></div>'
+      +'<div class="bi"><div class="lb">合約擴充金額</div><div class="vl">'+ntf(expandAmt)+'</div></div>'
+      +'<div class="bi"><div class="lb">合約追減金額</div><div class="vl">'+ntf(reduceAmt)+'</div></div>'
       +'<div class="bi"><div class="lb">合約未稅</div><div class="vl">'+ntf(untax)+'</div></div>'
       +'<div class="bi"><div class="lb">已請款</div><div class="vl" style="color:#8c6a2d">'+ntf(income)+'</div></div>'
       +'<div class="bi"><div class="lb">可用成本</div><div class="vl">'+ntf(avail)+'</div></div>'
@@ -22136,6 +22142,8 @@ function openEditProject(projId) {
   document.getElementById('ep-start').value = f['合約開始日'] ? tsToDateInput(f['合約開始日']) : '';
   document.getElementById('ep-end').value = f['合約結束日'] ? tsToDateInput(f['合約結束日']) : '';
   document.getElementById('ep-amount').value = f['合約金額'] ? 'NT$' + Math.round(f['合約金額']).toLocaleString() : '';
+  document.getElementById('ep-expand').value = f['合約擴充金額'] ? 'NT$' + Math.round(f['合約擴充金額']).toLocaleString() : '';
+  document.getElementById('ep-reduce').value = f['合約追減金額'] ? 'NT$' + Math.round(f['合約追減金額']).toLocaleString() : '';
   document.getElementById('ep-wiki-folder').value = getProjectArchiveFolderUrl(f);
   op('pp-edit-proj');
 }
@@ -22151,16 +22159,22 @@ function saveEditProject() {
     '合約開始日': rec.fields['合約開始日'],
     '合約結束日': rec.fields['合約結束日'],
     '合約金額': rec.fields['合約金額'],
+    '合約擴充金額': rec.fields['合約擴充金額'],
+    '合約追減金額': rec.fields['合約追減金額'],
     'Wiki存放位置': rec.fields['Wiki存放位置']
   } : null;
   var name = document.getElementById('ep-name').value.trim();
   if (!name) { alert('請填寫標案名稱'); return; }
   var amtRaw = document.getElementById('ep-amount').value.replace(/[^\d]/g, '');
   var amount = amtRaw ? parseInt(amtRaw, 10) : 0;
+  var expandRaw = document.getElementById('ep-expand').value.replace(/[^\d]/g, '');
+  var reduceRaw = document.getElementById('ep-reduce').value.replace(/[^\d]/g, '');
   var fields = {
     '標案名稱': name,
     '合約開始日': dateInputToTs(document.getElementById('ep-start').value),
-    '合約結束日': dateInputToTs(document.getElementById('ep-end').value)
+    '合約結束日': dateInputToTs(document.getElementById('ep-end').value),
+    '合約擴充金額': expandRaw ? parseInt(expandRaw, 10) : 0,
+    '合約追減金額': reduceRaw ? parseInt(reduceRaw, 10) : 0
   };
   var pmPerson = larkPerson(document.getElementById('ep-pm').value);
   if (pmPerson) fields['主PM'] = pmPerson;

@@ -4750,6 +4750,40 @@ async function ensureAccTableFields(accToken, tableId, specs) {
   }
 }
 
+let _ximoProjectAdjustFieldsReady = false;
+async function ensureXimoProjectAdjustFields(ximoToken) {
+  if (_ximoProjectAdjustFieldsReady) return;
+  const tableId = tableIdFor('projects');
+  const appToken = appTokenForTable('projects');
+  if (!tableId || !appToken) return;
+  try {
+    const existing = await listBitableFields(ximoToken, appToken, tableId);
+    const names = {};
+    (existing || []).forEach(function(f) {
+      if (f && f.field_name) names[f.field_name] = true;
+    });
+    const extras = ['合約擴充金額', '合約追減金額'];
+    for (let i = 0; i < extras.length; i++) {
+      if (names[extras[i]]) continue;
+      const created = await fetch(
+        BASE_URL + '/bitable/v1/apps/' + encodeURIComponent(appToken)
+          + '/tables/' + encodeURIComponent(tableId) + '/fields',
+        {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + ximoToken, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ field_name: extras[i], type: 2 })
+        }
+      ).then(function(r) { return r.json(); });
+      if (created.code !== 0) {
+        console.warn('新增璽墨標案欄位失敗', extras[i], created.msg || created.code);
+      }
+    }
+  } catch (err) {
+    console.warn('ensureXimoProjectAdjustFields', err && err.message ? err.message : err);
+  }
+  _ximoProjectAdjustFieldsReady = true;
+}
+
 async function ensureAccCatalogFields(accToken) {
   if (_accCatalogFieldsReady) return;
   await ensureAccTableFields(accToken, ACC_TABLE_PROJECTS, [
@@ -4757,6 +4791,8 @@ async function ensureAccCatalogFields(accToken) {
     { field_name: '合約金額', type: 2 },
     { field_name: '合約未稅', type: 2 },
     { field_name: '含稅金額', type: 2 },
+    { field_name: '合約擴充金額', type: 2 },
+    { field_name: '合約追減金額', type: 2 },
     { field_name: '可用成本', type: 2 },
     { field_name: '公司', type: 1 }
   ]);
@@ -4991,6 +5027,15 @@ function parseXimoContractAmount(fields) {
   return !isNaN(n) && n > 0 ? n : 0;
 }
 
+function parseXimoTaxedAdjust(fields, name) {
+  const n = Number((fields || {})[name]);
+  return !isNaN(n) && n > 0 ? n : 0;
+}
+
+function taxedToUntaxedAmount(n) {
+  return n > 0 ? Math.round(n / 1.05) : 0;
+}
+
 function parseXimoContractUntaxed(fields) {
   const f = fields || {};
   const direct = Number(f['合約未稅金額'] != null ? f['合約未稅金額'] : f['合約未稅']);
@@ -5036,6 +5081,9 @@ async function upsertAccProjectFromXimo(accToken, ximoProject, cachedAccProjects
     body['含稅金額'] = contractTaxed;
   }
   if (contractUntaxed > 0) body['合約未稅'] = contractUntaxed;
+  // PM 填含稅；ACC 匯總一律未稅
+  body['合約擴充金額'] = taxedToUntaxedAmount(parseXimoTaxedAdjust(fields, '合約擴充金額'));
+  body['合約追減金額'] = taxedToUntaxedAmount(parseXimoTaxedAdjust(fields, '合約追減金額'));
   const availableCost = parseXimoAvailableCost(fields, contractUntaxed);
   if (availableCost > 0) body['可用成本'] = availableCost;
   if (existing && existing.record_id) {
@@ -5091,6 +5139,7 @@ async function syncXimoCatalogToAcc(ximoToken, opts) {
     return { skipped: true, reason: 'acc-env-missing' };
   }
   const accToken = await getAccTenantToken();
+  await ensureXimoProjectAdjustFields(ximoToken);
   await ensureAccCatalogFields(accToken);
 
   let projects = await getRecords(ximoToken, tableIdFor('projects'), appTokenForTable('projects'));
@@ -5487,10 +5536,12 @@ async function refreshAccContractsFromXimo(ximoToken, opts) {
   if (!ACC_APP_SECRET || !ACC_APP_TOKEN || !ACC_TABLE_PROJECTS) {
     return { skipped: true, reason: 'acc-env-missing', updated: 0 };
   }
+  await ensureXimoProjectAdjustFields(ximoToken);
   const [projects, accToken] = await Promise.all([
     getRecords(ximoToken, tableIdFor('projects'), appTokenForTable('projects')),
     getAccTenantToken()
   ]);
+  await ensureAccCatalogFields(accToken);
   const accProjects = await getRecords(accToken, ACC_TABLE_PROJECTS, ACC_APP_TOKEN);
   const out = { dryRun: !!opts.dryRun, updated: 0, unchanged: 0, skipped: 0, changes: [], errors: [] };
   for (let i = 0; i < projects.length; i++) {
@@ -5515,6 +5566,10 @@ async function refreshAccContractsFromXimo(ximoToken, opts) {
     if (taxed > 0 && accMoneyNumber(af['含稅金額']) !== taxed) body['含稅金額'] = taxed;
     if (untaxed > 0 && accMoneyNumber(af['合約未稅']) !== untaxed) body['合約未稅'] = untaxed;
     if (available > 0 && accMoneyNumber(af['可用成本']) !== available) body['可用成本'] = available;
+    const expandUntax = taxedToUntaxedAmount(parseXimoTaxedAdjust(fields, '合約擴充金額'));
+    const reduceUntax = taxedToUntaxedAmount(parseXimoTaxedAdjust(fields, '合約追減金額'));
+    if (accMoneyNumber(af['合約擴充金額']) !== expandUntax) body['合約擴充金額'] = expandUntax;
+    if (accMoneyNumber(af['合約追減金額']) !== reduceUntax) body['合約追減金額'] = reduceUntax;
     if (!Object.keys(body).length) {
       out.unchanged++;
       continue;
@@ -12758,6 +12813,7 @@ export default async function handler(req, res) {
       if (!tableIdFor(table)) return res.status(400).json({ error: 'Invalid table: ' + table });
       try {
         const token = await getToken();
+        if (table === 'projects') await ensureXimoProjectAdjustFields(token);
         const tableAppToken = appTokenForTable(table);
         const records = await getRecords(token, tableIdFor(table), tableAppToken);
         return res.status(200).json({ records: records });
@@ -12827,6 +12883,7 @@ export default async function handler(req, res) {
       const tid = tableIdFor(table);
       if (table === 'milestones') await ensureMilestoneTableFields(tenantToken);
       if (table === 'expenses') await ensureXimoExpenseAccSourceFields(tenantToken);
+      if (table === 'projects') await ensureXimoProjectAdjustFields(tenantToken);
       const body = await normalizeWriteFields(tenantToken, tid, cleanBody, tableAppToken);
       // 璽墨手動／API 新增支出：預設建立來源
       if (table === 'expenses' && !body['建立來源'] && !cleanBody['建立來源']) {
@@ -12863,6 +12920,7 @@ export default async function handler(req, res) {
       if (table === 'payments') delete cleanBody['申請日期'];
       if (table === 'milestones') await ensureMilestoneTableFields(tenantToken);
       if (table === 'expenses') await ensureXimoExpenseAccSourceFields(tenantToken);
+      if (table === 'projects') await ensureXimoProjectAdjustFields(tenantToken);
       const body = await normalizeWriteFields(tenantToken, tid, cleanBody, tableAppToken);
       const result = await writeWithUserFallback(tenantToken, userAccessToken, function(tok, asUser) {
         return updateRecord(tok, tid, recordId, body, tableAppToken, asUser);
