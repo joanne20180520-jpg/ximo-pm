@@ -79,13 +79,16 @@ input::placeholder,textarea::placeholder{color:var(--t3);opacity:1}
 #manual-drawer .md-btn:hover{background:rgba(255,255,255,.12)}
 #manual-drawer .md-close{width:28px;height:28px;padding:0;font-size:18px;line-height:1}
 #manual-drawer iframe{flex:1;width:100%;border:0;background:#f4f1ec}
-body.manual-open #body{right:min(440px,46vw)}
-body.manual-open #tr{right:calc(8px + var(--rw) + min(440px,46vw))}
-@media(max-width:900px){
-  #manual-drawer{width:min(100vw,100%)}
-  body.manual-open #body{right:0}
-  body.manual-open #tr{right:calc(8px + var(--rw))}
-}
+#pg-manual.active{display:block;height:100%}
+#manual-page-frame{display:block;width:100%;height:calc(100vh - var(--th) - 28px);border:0;background:#f3efe6;border-radius:8px}
+#ximo-help{position:fixed;right:16px;bottom:16px;width:44px;height:44px;border-radius:50%;border:2px solid #fffdf7;background:#2f5d3a;color:#fff;font:600 20px/1 "Noto Serif TC","Songti TC",serif;box-shadow:0 6px 18px rgba(43,38,32,.32),0 2px 6px rgba(43,38,32,.22);z-index:280;cursor:pointer}
+#ximo-help:hover{transform:translateY(-2px)}
+#ximo-help-qs{position:fixed;right:16px;bottom:70px;width:min(292px,calc(100% - 32px));background:#fffdf7;border:1px solid #e0d5bd;border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.16);padding:12px;z-index:281;display:none}
+#ximo-help-qs.open{display:block}
+#ximo-help-qs h3{font-size:14px;margin:0 0 6px}
+#ximo-help-qs .q{display:block;width:100%;text-align:left;border:1px solid #e0d5bd;background:#f3efe6;border-radius:8px;padding:8px 10px;margin-top:6px;font-size:13px;line-height:1.45;cursor:pointer}
+#ximo-help-qs .q:hover{border-color:#2f5d3a;color:#2f5d3a}
+body.manual-page #lp,body.manual-page #rp,body.manual-page #tl,body.manual-page #tr{display:none !important}
 .topbar-actions{display:flex;align-items:center;gap:6px;flex-shrink:0;margin-left:auto}
 #boot-status{display:none;position:fixed;top:var(--th);left:0;right:0;z-index:300;background:#fff3e0;color:#92400e;padding:6px 12px;font-size:13px;text-align:center;border-bottom:1px solid #fcd34d}
 #ptr-hint{display:none;position:fixed;top:var(--th);left:0;right:0;z-index:285;background:#eef4fc;color:#1a4a7a;padding:8px 12px;font-size:14px;text-align:center;border-bottom:1px solid #b8cfe8}
@@ -1745,7 +1748,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
   </nav>
   <div id="m-proj-picker-mount" aria-label="選擇標案"></div>
   <div class="topbar-actions">
-    <button type="button" class="tbar-help" id="btn-manual" onclick="toggleManualDrawer()" title="在右側開啟操作手冊（可邊看邊操作）">操作手冊</button>
+    <button type="button" class="tbar-help" id="btn-manual" onclick="toggleManualDrawer()" title="開啟操作手冊">操作手冊</button>
     <button type="button" class="m-nav-btn" id="m-nav-btn" onclick="toggleMobileNav()" aria-label="選單"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M4 6.5h16M4 12h16M4 17.5h16"/></svg></button>
   </div>
 </div>
@@ -1765,14 +1768,8 @@ button.btn-loading::after{content:'…';margin-left:2px}
 </nav>
 <div class="m-sheet-backdrop" id="m-sheet-backdrop" onclick="closeMobileSheet()"></div>
 
-<div id="manual-drawer" aria-hidden="true">
-  <div class="md-head">
-    <span class="md-title">操作手冊</span>
-    <a class="md-btn" href="/manual/" target="_blank" rel="noopener noreferrer" title="另開新分頁">新分頁</a>
-    <button type="button" class="md-btn md-close" onclick="toggleManualDrawer(false)" title="關閉">×</button>
-  </div>
-  <iframe id="manual-frame" title="操作手冊" loading="lazy"></iframe>
-</div>
+<button type="button" id="ximo-help" aria-label="常見問題" hidden>？</button>
+<div id="ximo-help-qs" aria-label="常見問題"></div>
 
 <!-- 收合按鈕 -->
 <button class="tog" id="tl" onclick="toggleL()">◀</button>
@@ -2024,6 +2021,11 @@ button.btn-loading::after{content:'…';margin-left:2px}
           <div style="padding:12px;color:var(--t3);font-size:13px">載入中...</div>
         </div>
       </div>
+    </div>
+
+    <!-- 操作手冊 -->
+    <div id="pg-manual" class="page">
+      <iframe id="manual-page-frame" title="操作手冊"></iframe>
     </div>
 
     <!-- AI 分析 -->
@@ -2771,21 +2773,155 @@ function syncRightTogglePos(){
       :'calc(8px + var(--rw))';
   }
 }
-function toggleManualDrawer(force){
-  var drawer=document.getElementById('manual-drawer');
-  var btn=document.getElementById('btn-manual');
-  var frame=document.getElementById('manual-frame');
-  if(!drawer) return;
-  var open=(typeof force==='boolean')?force:!drawer.classList.contains('open');
-  drawer.classList.toggle('open',open);
-  drawer.setAttribute('aria-hidden',open?'false':'true');
-  document.body.classList.toggle('manual-open',open);
-  if(btn) btn.classList.toggle('active',open);
-  if(open && frame && !frame.getAttribute('src')){
-    frame.setAttribute('src','/manual/');
+var manualReturnPage = 'pg-s';
+function currentAppPageId() {
+  var active = document.querySelector('.page.active');
+  return active && active.id ? active.id : 'pg-s';
+}
+function manualRoleName() {
+  if (isAdminRole()) return '管理員';
+  if (isDesignLeadRole()) return '設計主管';
+  if (isDesignerRole()) return '設計師';
+  if (isAccountantRole()) return '會計';
+  return 'PM';
+}
+function rememberManualRole() {
+  try { localStorage.setItem('ximo-manual-role', manualRoleName()); } catch (e) {}
+}
+function openManualPage(query) {
+  var frame = document.getElementById('manual-page-frame');
+  var btn = document.getElementById('btn-manual');
+  var prev = currentAppPageId();
+  if (prev && prev !== 'pg-manual') manualReturnPage = prev;
+  rememberManualRole();
+  document.querySelectorAll('.tbar-tab').forEach(function(t) { t.classList.remove('active'); });
+  document.querySelectorAll('.page').forEach(function(p) { p.classList.remove('active'); });
+  var pageEl = document.getElementById('pg-manual');
+  if (pageEl) pageEl.classList.add('active');
+  document.body.classList.add('manual-page', 'page-wide');
+  if (btn) btn.classList.add('active');
+  if (frame) frame.setAttribute('src', '/manual/' + (query || ''));
+  closeManualHelp();
+  syncManualHelp();
+}
+function closeManualPage() {
+  var pageId = manualReturnPage || 'pg-s';
+  if (!isPageAllowed(pageId)) pageId = (getAllowedPages() || [])[0] || 'pg-s';
+  var tab = document.querySelector('.tbar-tab[onclick*="' + pageId + '"]');
+  document.body.classList.remove('manual-page');
+  var btn = document.getElementById('btn-manual');
+  if (btn) btn.classList.remove('active');
+  if (tab) sw(tab, pageId);
+  else {
+    var pageEl = document.getElementById(pageId);
+    document.querySelectorAll('.page').forEach(function(p) { p.classList.remove('active'); });
+    if (pageEl) pageEl.classList.add('active');
   }
-  syncRightTogglePos();
-  syncAiComposerBounds();
+}
+function toggleManualDrawer(force) {
+  var open = (typeof force === 'boolean') ? force : currentAppPageId() !== 'pg-manual';
+  if (open) openManualPage('');
+  else closeManualPage();
+}
+var manualHelpData = null;
+function closeManualHelp() {
+  var qs = document.getElementById('ximo-help-qs');
+  if (qs) qs.classList.remove('open');
+}
+function manualHelpRole() {
+  return manualRoleName();
+}
+function visibleManualQuestions(pageId) {
+  var pack = manualHelpData && manualHelpData.questions && manualHelpData.questions[pageId];
+  if (!pack) return [];
+  var role = manualHelpRole();
+  return (pack.questions || []).filter(function(q) {
+    if (!q.role) {
+      if ((pageId === 'pg-ai' || pageId === 'pg-ddel') && role !== '管理員') return false;
+      return true;
+    }
+    if (role === '管理員') return true;
+    if (role === '會計' || role === 'PM') return q.role === 'PM';
+    return q.role === role;
+  });
+}
+function syncManualHelp() {
+  var help = document.getElementById('ximo-help');
+  var qs = document.getElementById('ximo-help-qs');
+  if (!help) return;
+  var pageId = currentAppPageId();
+  var loggedIn = !!getCurrentLoginUser();
+  var list = visibleManualQuestions(pageId);
+  var show = loggedIn && pageId !== 'pg-manual' && list.length > 0;
+  help.hidden = !show;
+  if (!show) closeManualHelp();
+  var cam = document.querySelector('.fab-camera');
+  var camOn = cam && cam.offsetParent !== null && getComputedStyle(cam).display !== 'none';
+  help.style.bottom = camOn ? '86px' : '16px';
+  if (qs) qs.style.bottom = camOn ? '140px' : '70px';
+}
+function renderManualHelp() {
+  var qs = document.getElementById('ximo-help-qs');
+  var pageId = currentAppPageId();
+  var pack = manualHelpData && manualHelpData.questions && manualHelpData.questions[pageId];
+  var list = visibleManualQuestions(pageId);
+  if (!qs || !pack) return;
+  qs.innerHTML = '<h3>' + pack.page + '・常見問題</h3>' + list.map(function(q, i) {
+    return '<button type="button" class="q" data-manual-q="' + i + '">' + q.text + '</button>';
+  }).join('');
+}
+function ensureManualHelpData(done) {
+  if (manualHelpData) { done(); return; }
+  var s = document.createElement('script');
+  s.src = '/manual/map-data.js';
+  s.onload = function() {
+    manualHelpData = window.XIMO_MAP || null;
+    done();
+  };
+  document.head.appendChild(s);
+}
+function bindManualHelp() {
+  var help = document.getElementById('ximo-help');
+  var qs = document.getElementById('ximo-help-qs');
+  if (!help || help.getAttribute('data-bound')) return;
+  help.setAttribute('data-bound', '1');
+  help.addEventListener('click', function() {
+    ensureManualHelpData(function() {
+      renderManualHelp();
+      if (qs) qs.classList.toggle('open');
+    });
+  });
+  if (qs) qs.addEventListener('click', function(e) {
+    var btn = e.target.closest('[data-manual-q]');
+    if (!btn) return;
+    var pageId = currentAppPageId();
+    var pack = manualHelpData.questions[pageId];
+    var list = visibleManualQuestions(pageId);
+    var q = list[Number(btn.getAttribute('data-manual-q'))];
+    if (!q || !pack) return;
+    closeManualHelp();
+    openManualPage('?station=' + q.station + '&step=' + q.step + '&from=' + encodeURIComponent(pack.page) + '&page=' + encodeURIComponent(pageId));
+  });
+  window.addEventListener('message', function(e) {
+    var data = e.data || {};
+    if (data.type === 'ximo-map-ready') {
+      var frame = document.getElementById('manual-page-frame');
+      if (frame && frame.contentWindow) {
+        frame.contentWindow.postMessage({ type: 'ximo-map-role', role: manualRoleName() }, '*');
+      }
+    }
+    if (data.type === 'ximo-map-return') {
+      if (data.pageId) manualReturnPage = data.pageId;
+      closeManualPage();
+    }
+  });
+  try {
+    var ret = new URLSearchParams(location.search).get('manualReturn');
+    if (ret) {
+      manualReturnPage = ret;
+      history.replaceState(null, '', location.pathname);
+    }
+  } catch (e2) {}
 }
 function syncAiComposerBounds() {
   var composer = document.getElementById('ai-composer-float');
@@ -2877,7 +3013,9 @@ function sw(btn,id){
     });
   }
   if(id==='pg-ai') { renderAiPage(); syncAiComposerBounds(); }
+  if (id !== 'pg-manual') document.body.classList.remove('manual-page');
   document.body.classList.toggle('page-wide', id !== 'pg-s');
+  syncManualHelp();
   if (id !== 'pg-s') document.body.classList.remove('todo-quiet');
   syncAiComposerBounds();
   syncQuickPhotoFab();
@@ -6028,13 +6166,13 @@ var TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000;
 var loginRefreshPromise = null;
 var currentUserRole = 'PM';
 var ROLE_PAGES = {
-  PM: ['pg-s', 'pg-tm', 'pg-ms', 'pg-b', 'pg-e', 'pg-p', 'pg-d', 'pg-journal'],
-  '管理員': ['pg-s', 'pg-tm', 'pg-ms', 'pg-b', 'pg-e', 'pg-p', 'pg-d', 'pg-ddel', 'pg-journal', 'pg-ai'],
-  '管理员': ['pg-s', 'pg-tm', 'pg-ms', 'pg-b', 'pg-e', 'pg-p', 'pg-d', 'pg-ddel', 'pg-journal', 'pg-ai'],
-  '設計師': ['pg-d'],
-  '設計主管': ['pg-d'],
-  '會計': ['pg-b', 'pg-e'],
-  '会计': ['pg-b', 'pg-e']
+  PM: ['pg-s', 'pg-tm', 'pg-ms', 'pg-b', 'pg-e', 'pg-p', 'pg-d', 'pg-journal', 'pg-manual'],
+  '管理員': ['pg-s', 'pg-tm', 'pg-ms', 'pg-b', 'pg-e', 'pg-p', 'pg-d', 'pg-ddel', 'pg-journal', 'pg-ai', 'pg-manual'],
+  '管理员': ['pg-s', 'pg-tm', 'pg-ms', 'pg-b', 'pg-e', 'pg-p', 'pg-d', 'pg-ddel', 'pg-journal', 'pg-ai', 'pg-manual'],
+  '設計師': ['pg-d', 'pg-manual'],
+  '設計主管': ['pg-d', 'pg-manual'],
+  '會計': ['pg-b', 'pg-e', 'pg-manual'],
+  '会计': ['pg-b', 'pg-e', 'pg-manual']
 };
 
 function getAllowedPages() {
@@ -6396,6 +6534,7 @@ function checkMemberAuthorization() {
 
 function applyRolePermissions() {
   if (membersData.length) reconcileCurrentUserRoleFromMembers();
+  rememberManualRole();
   var role = currentUserRole || 'PM';
   var allowed = getAllowedPages();
   document.querySelectorAll('.tbar-tab').forEach(function(btn) {
@@ -6428,7 +6567,7 @@ function applyRolePermissions() {
     document.body.classList.add('role-designer');
     document.body.classList.remove('role-accountant');
     var designTab = document.querySelector('.tbar-tab[onclick*="pg-d"]');
-    if (designTab) sw(designTab, 'pg-d');
+    if (designTab && currentAppPageId() !== 'pg-manual') sw(designTab, 'pg-d');
   } else if (isAccountantRole()) {
     document.body.classList.add('role-accountant');
     document.body.classList.remove('role-designer');
@@ -6438,6 +6577,7 @@ function applyRolePermissions() {
   }
   refreshMobileNav();
   syncQuickPhotoFab();
+  syncManualHelp();
 }
 
 function readAuthCache(opts) {
@@ -6621,6 +6761,16 @@ function applyAuthorizedSession(result, opts) {
     }
   }
   applyRolePermissions();
+  try {
+    var manualBack = sessionStorage.getItem('ximo-manual-return');
+    if (manualBack) {
+      sessionStorage.removeItem('ximo-manual-return');
+      if (isPageAllowed(manualBack)) {
+        var backTab = document.querySelector('.tbar-tab[onclick*="' + manualBack + '"]');
+        if (backTab) sw(backTab, manualBack);
+      }
+    }
+  } catch (eManual) {}
   if (result.loginUser || result.memberName) {
     var merged = Object.assign({}, getCurrentLoginUser() || {}, result.loginUser || {});
     if (result.memberName) {
@@ -13232,6 +13382,7 @@ var LAST_PHOTO_TASK_KEY = 'ximo-last-photo-task';
 function syncQuickPhotoFab() {
   var fab = document.getElementById('fab-camera');
   var badge = document.getElementById('fab-camera-badge');
+  if (typeof syncManualHelp === 'function') syncManualHelp();
   if (!fab) return;
   var ai = document.getElementById('pg-ai');
   var onAi = ai && ai.classList.contains('active');
@@ -23575,6 +23726,14 @@ function bootApp() {
   if (isLikelyLarkClient()) {
     ensureH5Sdk().catch(function() {});
   }
+  bindManualHelp();
+  try {
+    var manualBack = new URLSearchParams(location.search).get('manualReturn');
+    if (manualBack) {
+      sessionStorage.setItem('ximo-manual-return', manualBack);
+      history.replaceState(null, '', location.pathname);
+    }
+  } catch (eManualBoot) {}
   captureDeepLinkFromUrl();
   initTaskGroupMode();
   initPullToRefresh();
