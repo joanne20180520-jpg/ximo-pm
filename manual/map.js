@@ -59,6 +59,13 @@
     }
     return list;
   }
+  function nextVisibleStation(id) {
+    var list = visibleStations();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id > id) return list[i];
+    }
+    return null;
+  }
   function readRole() {
     try {
       var stored = localStorage.getItem('ximo-manual-role') || '';
@@ -108,64 +115,61 @@
     if (hero) hero.hidden = skipsMap();
     if (!skipsMap()) buildMap();
   }
-  function markCurrent() {
-    var nav = $('#step-nav');
-    if (nav) {
-      Array.prototype.forEach.call(nav.querySelectorAll('button'), function(btn, i) {
-        if (i === step) btn.setAttribute('aria-current', 'true');
-        else btn.removeAttribute('aria-current');
-      });
-    }
-    var list = $('#step-list');
-    if (list) {
-      Array.prototype.forEach.call(list.querySelectorAll('.step-card'), function(card, i) {
-        if (i === step) card.setAttribute('aria-current', 'true');
-        else card.removeAttribute('aria-current');
-      });
-    }
-  }
-  function scrollToStep(index, smooth) {
-    var card = document.getElementById('step-card-' + index);
-    if (!card) return;
-    card.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
-  }
-  function renderSteps() {
+  function renderStep() {
     var list = visibleSteps(cur);
+    var panel = $('#panel');
     var st = stationById(cur);
+    var next = nextVisibleStation(cur);
     var stepsEl = $('#steps');
-    if (!stepsEl) return;
-    stepsEl.hidden = !cur;
+    if (stepsEl) stepsEl.hidden = !cur;
     $('#t-num').textContent = cur ? String(cur).padStart(2, '0') : '';
     $('#t-title').textContent = st ? st.name : '';
-    var back = $('#return-page');
-    if (back) {
-      if (returnTo) {
-        back.hidden = false;
-        back.textContent = '← 返回此頁面（' + returnTo + '）';
-      } else {
-        back.hidden = true;
-      }
-    }
-    var nav = $('#step-nav');
-    var box = $('#step-list');
     if (!list.length) {
-      nav.innerHTML = '';
-      box.innerHTML = '<article class="step-card"><div class="step-n">第 ' + cur + ' 站</div><h3>' + escapeHtml(st ? st.name : '') + '</h3></article>';
+      $('#t-cnt').textContent = '';
+      panel.innerHTML = '<div class="panel-body"><div class="step-n">第 ' + cur + ' 站</div><h3>' + escapeHtml(st ? st.name : '') + '</h3></div>';
       return;
     }
-    nav.innerHTML = list.map(function(s, i) {
-      return '<button type="button" data-step="' + i + '">' + (i + 1) + '. ' + escapeHtml(s.title) + '</button>';
-    }).join('');
-    box.innerHTML = list.map(function(s, i) {
-      var body = escapeHtml(s.text).replace(/。(?=[^\n])/g, '。<br>').replace(/\n/g, '<br>');
-      return '<article class="step-card" id="step-card-' + i + '">'
-        + '<div class="step-n">第 ' + (i + 1) + ' 步 / 共 ' + list.length + ' 步</div>'
-        + '<h3>' + escapeHtml(s.title) + '</h3>'
-        + '<p>' + body + '</p>'
-        + '<div class="shot' + (s.portrait ? ' portrait' : '') + '"><img src="' + escapeHtml(s.image) + '" alt="' + escapeHtml(s.title) + '"></div>'
-        + '</article>';
-    }).join('');
-    markCurrent();
+    var s = list[step];
+    var last = step === list.length - 1;
+    $('#t-cnt').textContent = (step + 1) + ' / ' + list.length;
+    var img = $('#shotimg');
+    img.src = s.image;
+    img.alt = s.title;
+    if (s.portrait) {
+      img.style.width = 'auto';
+      img.style.height = 'min(78vh,760px)';
+      img.style.maxWidth = '100%';
+      img.style.margin = '0 auto';
+      img.style.objectFit = 'contain';
+    } else {
+      img.style.width = '100%';
+      img.style.height = '';
+      img.style.maxWidth = '';
+      img.style.margin = '';
+      img.style.objectFit = '';
+    }
+    var body = escapeHtml(s.text).replace(/。(?=[^\n])/g, '。<br>').replace(/\n/g, '<br>');
+    panel.innerHTML = '<div class="panel-body">'
+      + '<div class="prog" aria-hidden="true">' + list.map(function(_, i) { return '<i class="' + (i < step ? 'done' : i === step ? 'cur' : '') + '"></i>'; }).join('') + '</div>'
+      + '<div class="step-n">第 ' + (step + 1) + ' 步 / 共 ' + list.length + ' 步</div>'
+      + '<h3>' + escapeHtml(s.title).replace(/｜/g, '｜<wbr>') + '</h3>'
+      + '<p>' + body + '</p>'
+      + (next && !last ? '<div class="next-st">下一站：' + escapeHtml(next.name) + '</div>' : '')
+      + (returnTo ? '<button class="btn" id="return-page" type="button">← 返回此頁面（' + escapeHtml(returnTo) + '）</button>' : '')
+      + '</div>'
+      + '<div class="nav"><button class="btn" id="prev"' + (step === 0 ? ' disabled' : '') + '>上一步</button>'
+      + '<button class="btn pri" id="next">' + (last ? (next ? '完成，下一站' : '完成') : '下一步 →') + '</button></div>';
+  }
+  function go(d) {
+    var list = visibleSteps(cur);
+    if (!list.length) return;
+    if (d > 0 && step === list.length - 1) {
+      var next = nextVisibleStation(cur);
+      if (next) openStation(next.id, 0, false);
+      return;
+    }
+    step = Math.max(0, Math.min(list.length - 1, step + d));
+    renderStep();
   }
   function openStation(id, startStep, scroll) {
     var r = mapRole();
@@ -178,13 +182,10 @@
     var list = visibleSteps(cur);
     step = Math.max(0, Math.min(Math.max(list.length - 1, 0), startStep || 0));
     showMap();
-    renderSteps();
-    if (scroll !== false) {
-      if (step > 0) scrollToStep(step, false);
-      else {
-        var stepsEl = $('#steps');
-        if (stepsEl) stepsEl.scrollIntoView({ behavior: 'auto', block: 'start' });
-      }
+    renderStep();
+    if (scroll) {
+      var stepsEl = $('#steps');
+      if (stepsEl) stepsEl.scrollIntoView({ behavior: 'auto', block: 'start' });
     }
   }
   function openOriginalStep(stationId, originalStep) {
@@ -238,22 +239,22 @@
   };
 
   document.addEventListener('click', function(e) {
-    var stepBtn = e.target.closest('[data-step]');
-    if (stepBtn) {
-      step = Number(stepBtn.getAttribute('data-step')) || 0;
-      markCurrent();
-      scrollToStep(step, true);
-      return;
-    }
     var t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.id) {
       returnTo = '';
       returnPage = '';
-      openStation(+t.dataset.id, 0, false);
+      openStation(+t.dataset.id, 0, true);
       return;
     }
+    if (t.id === 'next') go(1);
+    if (t.id === 'prev') go(-1);
     if (t.id === 'return-page') goBackToPage();
+  });
+  document.addEventListener('keydown', function(e) {
+    if (!$('#steps') || $('#steps').hidden) return;
+    if (e.key === 'ArrowRight') go(1);
+    if (e.key === 'ArrowLeft') go(-1);
   });
   window.addEventListener('message', function(e) {
     if (!e.data || e.data.type !== 'ximo-map-role') return;
