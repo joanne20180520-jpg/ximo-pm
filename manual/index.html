@@ -12,27 +12,20 @@
 <body class="gated">
 <section id="home">
   <header class="hero"><h1>璽墨 操作手冊地圖</h1></header>
-  <div class="legend" id="legend"></div>
-  <div class="map" id="map"></div>
+  <div id="map-block">
+    <div class="legend" id="legend"></div>
+    <div class="map" id="map"></div>
+  </div>
+  <section id="steps" hidden>
+    <div class="steps-head">
+      <span class="num" id="t-num"></span>
+      <h2 id="t-title"></h2>
+    </div>
+    <div class="step-nav" id="step-nav"></div>
+    <button class="return-page" id="return-page" type="button" hidden>← 返回此頁面</button>
+    <div id="step-list"></div>
+  </section>
 </section>
-<main id="tour" hidden>
-  <div class="bar">
-    <button class="back" id="back" type="button">↑ 回地圖</button>
-    <span class="num" id="t-num"></span>
-    <h2 id="t-title"></h2>
-    <span class="sp"></span>
-    <span class="cnt" id="t-cnt"></span>
-  </div>
-  <div class="split">
-    <section class="stage-wrap" aria-label="實際畫面">
-      <p class="stage-label">實際畫面</p>
-      <div class="stage">
-        <div id="shotbox"><img id="shotimg" alt="實際畫面截圖"></div>
-      </div>
-    </section>
-    <aside class="panel" id="panel" aria-live="polite"></aside>
-  </div>
-</main>
 <div id="manual-gate">
   <div class="gate-box">
     <h2>請先登入系統</h2>

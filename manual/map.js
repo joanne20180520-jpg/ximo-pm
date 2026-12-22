@@ -8,7 +8,7 @@
   ];
   var XS = [150, 450, 750, 1050], YS = [130, 340, 550];
   var role = 'PM';
-  var cur = 1;
+  var cur = 0;
   var step = 0;
   var returnTo = '';
   var returnPage = '';
@@ -37,6 +37,10 @@
     if (role === '管理員' || role === '設計師' || role === '設計主管' || role === 'PM') return role;
     return 'PM';
   }
+  function skipsMap() {
+    var r = mapRole();
+    return r === '設計師' || r === '設計主管';
+  }
   function visibleStations() {
     var r = mapRole();
     return DATA.stations.filter(function(st) {
@@ -55,13 +59,6 @@
     }
     return list;
   }
-  function nextVisibleStation(id) {
-    var list = visibleStations();
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].id > id) return list[i];
-    }
-    return null;
-  }
   function readRole() {
     try {
       var stored = localStorage.getItem('ximo-manual-role') || '';
@@ -72,6 +69,11 @@
       if (auth && auth.role) return normalizeRole(auth.role);
     } catch (e2) {}
     return 'PM';
+  }
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, function(ch) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+    });
   }
   function buildMap() {
     var shown = visibleStations();
@@ -100,11 +102,72 @@
     }).join('');
   }
   function showMap() {
-    $('#home').hidden = false;
-    $('#tour').hidden = true;
-    buildMap();
+    var mapBlock = $('#map-block');
+    var hero = $('.hero');
+    if (mapBlock) mapBlock.hidden = skipsMap();
+    if (hero) hero.hidden = skipsMap();
+    if (!skipsMap()) buildMap();
   }
-  function showTour(id, startStep) {
+  function markCurrent() {
+    var nav = $('#step-nav');
+    if (nav) {
+      Array.prototype.forEach.call(nav.querySelectorAll('button'), function(btn, i) {
+        if (i === step) btn.setAttribute('aria-current', 'true');
+        else btn.removeAttribute('aria-current');
+      });
+    }
+    var list = $('#step-list');
+    if (list) {
+      Array.prototype.forEach.call(list.querySelectorAll('.step-card'), function(card, i) {
+        if (i === step) card.setAttribute('aria-current', 'true');
+        else card.removeAttribute('aria-current');
+      });
+    }
+  }
+  function scrollToStep(index, smooth) {
+    var card = document.getElementById('step-card-' + index);
+    if (!card) return;
+    card.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+  }
+  function renderSteps() {
+    var list = visibleSteps(cur);
+    var st = stationById(cur);
+    var stepsEl = $('#steps');
+    if (!stepsEl) return;
+    stepsEl.hidden = !cur;
+    $('#t-num').textContent = cur ? String(cur).padStart(2, '0') : '';
+    $('#t-title').textContent = st ? st.name : '';
+    var back = $('#return-page');
+    if (back) {
+      if (returnTo) {
+        back.hidden = false;
+        back.textContent = '← 返回此頁面（' + returnTo + '）';
+      } else {
+        back.hidden = true;
+      }
+    }
+    var nav = $('#step-nav');
+    var box = $('#step-list');
+    if (!list.length) {
+      nav.innerHTML = '';
+      box.innerHTML = '<article class="step-card"><div class="step-n">第 ' + cur + ' 站</div><h3>' + escapeHtml(st ? st.name : '') + '</h3></article>';
+      return;
+    }
+    nav.innerHTML = list.map(function(s, i) {
+      return '<button type="button" data-step="' + i + '">' + (i + 1) + '. ' + escapeHtml(s.title) + '</button>';
+    }).join('');
+    box.innerHTML = list.map(function(s, i) {
+      var body = escapeHtml(s.text).replace(/。(?=[^\n])/g, '。<br>').replace(/\n/g, '<br>');
+      return '<article class="step-card" id="step-card-' + i + '">'
+        + '<div class="step-n">第 ' + (i + 1) + ' 步 / 共 ' + list.length + ' 步</div>'
+        + '<h3>' + escapeHtml(s.title) + '</h3>'
+        + '<p>' + body + '</p>'
+        + '<div class="shot' + (s.portrait ? ' portrait' : '') + '"><img src="' + escapeHtml(s.image) + '" alt="' + escapeHtml(s.title) + '"></div>'
+        + '</article>';
+    }).join('');
+    markCurrent();
+  }
+  function openStation(id, startStep, scroll) {
     var r = mapRole();
     if ((r === '設計師' || r === '設計主管') && id !== 5) id = 5;
     if (!stationById(id) || visibleStations().every(function(st) { return st.id !== id; })) {
@@ -113,72 +176,16 @@
     }
     cur = id;
     var list = visibleSteps(cur);
-    step = Math.max(0, Math.min(list.length - 1, startStep || 0));
-    var st = stationById(cur);
-    $('#t-num').textContent = String(cur).padStart(2, '0');
-    $('#t-title').textContent = st ? st.name : '';
-    $('#home').hidden = true;
-    $('#tour').hidden = false;
-    var back = $('#back');
-    if (back) back.hidden = (r === '設計師' || r === '設計主管');
-    renderStep();
-  }
-  function escapeHtml(s) {
-    return String(s || '').replace(/[&<>"']/g, function(ch) {
-      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
-    });
-  }
-  function renderStep() {
-    var list = visibleSteps(cur);
-    var panel = $('#panel');
-    var st = stationById(cur);
-    var next = nextVisibleStation(cur);
-    if (!list.length) {
-      $('#t-cnt').textContent = '';
-      panel.innerHTML = '<div class="panel-body"><div class="step-n">第 ' + cur + ' 站</div><h3>' + escapeHtml(st ? st.name : '') + '</h3></div>';
-      return;
+    step = Math.max(0, Math.min(Math.max(list.length - 1, 0), startStep || 0));
+    showMap();
+    renderSteps();
+    if (scroll !== false) {
+      if (step > 0) scrollToStep(step, false);
+      else {
+        var stepsEl = $('#steps');
+        if (stepsEl) stepsEl.scrollIntoView({ behavior: 'auto', block: 'start' });
+      }
     }
-    var s = list[step];
-    var last = step === list.length - 1;
-    $('#t-cnt').textContent = (step + 1) + ' / ' + list.length;
-    var img = $('#shotimg');
-    img.src = s.image;
-    img.alt = s.title;
-    if (s.portrait) {
-      img.style.width = 'auto';
-      img.style.height = 'min(78vh,760px)';
-      img.style.maxWidth = '100%';
-      img.style.margin = '0 auto';
-      img.style.objectFit = 'contain';
-    } else {
-      img.style.width = '100%';
-      img.style.height = '';
-      img.style.maxWidth = '';
-      img.style.margin = '';
-      img.style.objectFit = '';
-    }
-    var body = escapeHtml(s.text).replace(/。(?=[^\n])/g, '。<br>').replace(/\n/g, '<br>');
-    panel.innerHTML = '<div class="panel-body">'
-      + '<div class="prog" aria-hidden="true">' + list.map(function(_, i) { return '<i class="' + (i < step ? 'done' : i === step ? 'cur' : '') + '"></i>'; }).join('') + '</div>'
-      + '<div class="step-n">第 ' + (step + 1) + ' 步 / 共 ' + list.length + ' 步</div>'
-      + '<h3>' + escapeHtml(s.title).replace(/｜/g, '｜<wbr>') + '</h3>'
-      + '<p>' + body + '</p>'
-      + (next && !last ? '<div class="next-st">下一站：' + escapeHtml(next.name) + '</div>' : '')
-      + (returnTo ? '<button class="btn" id="return-page" type="button">← 返回此頁面（' + escapeHtml(returnTo) + '）</button>' : '')
-      + '</div>'
-      + '<div class="nav"><button class="btn" id="prev"' + (step === 0 ? ' disabled' : '') + '>上一步</button>'
-      + '<button class="btn pri" id="next">' + (last ? (next ? '完成，下一站' : '完成') : '下一步 →') + '</button></div>';
-  }
-  function go(d) {
-    var list = visibleSteps(cur);
-    if (!list.length) return;
-    if (d > 0 && step === list.length - 1) {
-      var next = nextVisibleStation(cur);
-      if (next) showTour(next.id, 0);
-      return;
-    }
-    step = Math.max(0, Math.min(list.length - 1, step + d));
-    renderStep();
   }
   function openOriginalStep(stationId, originalStep) {
     var st = stationById(stationId);
@@ -190,7 +197,7 @@
       idx = list.findIndex(function(s) { return s.title === target.title && s.image === target.image; });
       if (idx < 0) idx = 0;
     }
-    showTour(stationId, idx);
+    openStation(stationId, idx, true);
   }
   function goBackToPage() {
     var pageId = returnPage;
@@ -210,13 +217,19 @@
     var originalStep = parseInt(q.get('step') || '', 10);
     returnTo = q.get('from') || '';
     returnPage = q.get('page') || '';
-    var r = mapRole();
+    showMap();
     if (station) {
       openOriginalStep(station, originalStep || 1);
       return;
     }
-    if (r === '設計師' || r === '設計主管') showTour(5, 0);
-    else showMap();
+    if (skipsMap()) {
+      openStation(5, 0, false);
+      return;
+    }
+    cur = 0;
+    step = 0;
+    var stepsEl = $('#steps');
+    if (stepsEl) stepsEl.hidden = true;
   }
 
   window.ximoMapSetRole = function(nextRole) {
@@ -225,23 +238,22 @@
   };
 
   document.addEventListener('click', function(e) {
+    var stepBtn = e.target.closest('[data-step]');
+    if (stepBtn) {
+      step = Number(stepBtn.getAttribute('data-step')) || 0;
+      markCurrent();
+      scrollToStep(step, true);
+      return;
+    }
     var t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.id) {
       returnTo = '';
       returnPage = '';
-      showTour(+t.dataset.id, 0);
+      openStation(+t.dataset.id, 0, false);
       return;
     }
-    if (t.id === 'back') { showMap(); return; }
-    if (t.id === 'next') go(1);
-    if (t.id === 'prev') go(-1);
     if (t.id === 'return-page') goBackToPage();
-  });
-  document.addEventListener('keydown', function(e) {
-    if ($('#tour').hidden) return;
-    if (e.key === 'ArrowRight') go(1);
-    if (e.key === 'ArrowLeft') go(-1);
   });
   window.addEventListener('message', function(e) {
     if (!e.data || e.data.type !== 'ximo-map-role') return;
