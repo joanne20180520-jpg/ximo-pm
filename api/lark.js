@@ -4063,6 +4063,14 @@ async function deleteXimoExpenseLinkedToAcc(ximoToken, accExpenseId, ximoExpense
       await deleteRecord(ximoToken, tableId, rec.record_id, appToken, false);
       out.deleted++;
       out.matched.push(rec.record_id);
+      try {
+        await logDeletedRecord(null, 'expenses', rec.record_id, rec, {
+          applicant: '會計系統',
+          reason: '會計系統刪除'
+        });
+      } catch (logErr) {
+        console.error('acc expense delete log', logErr);
+      }
     } catch (e) {
       out.ok = false;
       out.error = (out.error ? out.error + '; ' : '') + (e.message || String(e));
@@ -10319,7 +10327,7 @@ async function ensureDesignDeleteFields(token) {
 }
 
 const DESIGN_DELETE_LOG_TABLE_NAME = '設計刪除紀錄';
-const DESIGN_DELETE_LOG_FIELDS = ['任務名稱', '設計任務ID', '申請人', '申請人OpenId', '年', '月', '日', '申請時間', '原因', '結果', '已看過', '駁回說明', '處理時間'];
+const DESIGN_DELETE_LOG_FIELDS = ['任務名稱', '設計任務ID', '申請人', '申請人OpenId', '年', '月', '日', '申請時間', '原因', '結果', '已看過', '駁回說明', '處理時間', '類別', '紀錄ID', '所屬標案'];
 let _designDeleteLogTableId = '';
 let _designDeleteLogBackfilled = false;
 
@@ -10441,7 +10449,10 @@ async function saveDesignDeleteLog(token, payload, onlyCreate) {
     '結果': payload.result || '待審核',
     '已看過': payload.seen || '否',
     '駁回說明': payload.rejectNote || '',
-    '處理時間': payload.handledAt || ''
+    '處理時間': payload.handledAt || '',
+    '類別': payload.kind || (payload.designId ? '設計任務' : ''),
+    '紀錄ID': payload.recordId || payload.designId || '',
+    '所屬標案': payload.projectName || ''
   };
   let logId = String(payload.logId || '').trim();
   if (!logId && payload.designId && !payload.skipLookup) {
@@ -10561,10 +10572,15 @@ async function markDesignDeleteLogSeen(token, auth, match) {
 
 function designDeleteLogRow(rec) {
   const f = (rec && rec.fields) || {};
+  const designId = fieldTextValue(f['設計任務ID']);
+  const recordId = fieldTextValue(f['紀錄ID']) || designId;
   return {
     id: rec.record_id,
     taskName: fieldTextValue(f['任務名稱']),
-    designId: fieldTextValue(f['設計任務ID']),
+    designId: designId,
+    recordId: recordId,
+    kind: fieldTextValue(f['類別']) || (designId ? '設計任務' : ''),
+    projectName: fieldTextValue(f['所屬標案']),
     applicant: fieldTextValue(f['申請人']),
     openId: fieldTextValue(f['申請人OpenId']),
     year: fieldTextValue(f['年']),
@@ -10577,6 +10593,109 @@ function designDeleteLogRow(rec) {
     rejectNote: fieldTextValue(f['駁回說明']),
     handledAt: fieldTextValue(f['處理時間'])
   };
+}
+
+function deleteLogKindLabel(table) {
+  const map = {
+    projects: '標案',
+    workitems: '工作項目',
+    tasks: '任務',
+    expenses: '支出明細',
+    payments: '付款申請',
+    designs: '設計任務',
+    design_versions: '設計版本',
+    journal: '日誌',
+    members: '人員',
+    milestones: '履約里程碑',
+    ai_analysis: 'AI分析'
+  };
+  return map[table] || String(table || '紀錄');
+}
+
+function deleteLogRecordTitle(table, fields) {
+  const f = fields || {};
+  if (table === 'projects') return fieldTextValue(f['標案名稱']) || '標案';
+  if (table === 'workitems') return fieldTextValue(f['工作項目名稱']) || '工作項目';
+  if (table === 'tasks') return fieldTextValue(f['任務名稱']) || '任務';
+  if (table === 'expenses') return fieldTextValue(f['支出細項']) || fieldTextValue(f['摘要']) || '支出明細';
+  if (table === 'payments') {
+    return fieldTextValue(f['事由']) || fieldTextValue(f['審批流水號']) || fieldTextValue(f['審批單號']) || '付款申請';
+  }
+  if (table === 'designs') return fieldTextValue(f['主類別']) || fieldTextValue(f['設計項目名稱']) || '設計任務';
+  if (table === 'design_versions') {
+    const ver = fieldTextValue(f['版本']);
+    const parent = getLinkText(f['所屬設計項目'] || f['所屬設計']);
+    return ((parent ? parent + ' ' : '') + (ver || '設計版本')).trim();
+  }
+  if (table === 'journal') {
+    const who = fieldPersonName(f['回報人']) || fieldTextValue(f['回報人']);
+    return (who ? who + ' ' : '') + '日報';
+  }
+  if (table === 'milestones') return fieldTextValue(f['里程碑名稱']) || fieldTextValue(f['名稱']) || '里程碑';
+  if (table === 'members') return fieldTextValue(f['姓名']) || fieldTextValue(f['名稱']) || '人員';
+  return fieldTextValue(f['名稱']) || fieldTextValue(f['標題']) || fieldTextValue(f['主類別']) || '紀錄';
+}
+
+function deleteLogProjectName(table, fields) {
+  const f = fields || {};
+  if (table === 'projects') return fieldTextValue(f['標案名稱']);
+  return fieldTextValue(f['標案名稱'])
+    || getLinkText(f['所屬標案'] || f['所數標案'] || f['所屬專案'])
+    || '';
+}
+
+async function deleteLogActor(req) {
+  try {
+    const gate = await requireSignedInMember(req);
+    if (!gate.ok) return { name: '', openId: '' };
+    const user = gate.auth.user || {};
+    return {
+      name: String(gate.auth.memberName || user.name || user.enName || '').trim(),
+      openId: String(user.openId || '').trim()
+    };
+  } catch (e) {
+    return { name: '', openId: '' };
+  }
+}
+
+async function saveUserDeleteLog(token, payload) {
+  const when = payload.when || formatTaipeiStamp(new Date());
+  return saveDesignDeleteLog(token, {
+    designId: payload.designId || '',
+    recordId: payload.recordId || '',
+    kind: payload.kind || '',
+    taskName: payload.taskName || '紀錄',
+    projectName: payload.projectName || '',
+    applicant: payload.applicant || '',
+    openId: payload.openId || '',
+    when: when,
+    reason: payload.reason || '',
+    result: payload.result || '已刪除',
+    seen: '是',
+    rejectNote: '',
+    handledAt: when,
+    skipLookup: true
+  }, true);
+}
+
+async function logDeletedRecord(req, table, recordId, snapshot, extra) {
+  extra = extra || {};
+  const token = await getToken();
+  const fields = (snapshot && snapshot.fields) || {};
+  const actor = extra.applicant
+    ? { name: extra.applicant, openId: extra.openId || '' }
+    : await deleteLogActor(req);
+  await saveUserDeleteLog(token, {
+    recordId: recordId,
+    designId: table === 'designs' ? recordId : '',
+    kind: extra.kind || deleteLogKindLabel(table),
+    taskName: extra.taskName || deleteLogRecordTitle(table, fields),
+    projectName: extra.projectName || deleteLogProjectName(table, fields),
+    applicant: actor.name || extra.fallbackApplicant || '',
+    openId: actor.openId || '',
+    when: formatTaipeiStamp(new Date()),
+    reason: extra.reason || String((req && req.query && req.query.reason) || '').slice(0, 500)
+  });
 }
 
 function memberAccountOpenIds(fields) {
@@ -11873,7 +11992,7 @@ export default async function handler(req, res) {
         }
         const token = await getToken();
         const appToken = appTokenForTable('designs');
-        const tableId = await resolveDesignDeleteLogTableId(token);
+        const tableId = await ensureDesignDeleteLogTable(token);
         let rows = await getRecords(token, tableId, appToken);
         if (rows && rows.length) {
           _designDeleteLogBackfilled = true;
@@ -11886,6 +12005,8 @@ export default async function handler(req, res) {
         mapped.forEach(function(row) {
           const dup = collapsed.some(function(prev) {
             if (row.designId && prev.designId && row.designId === prev.designId) return true;
+            if (!row.designId && !prev.designId && row.id && prev.id && row.id === prev.id) return true;
+            if (!row.designId && !prev.designId) return false;
             return (row.taskName || '') === (prev.taskName || '')
               && (row.applicant || '') === (prev.applicant || '')
               && (row.when || '') === (prev.when || '')
@@ -13051,6 +13172,14 @@ export default async function handler(req, res) {
           console.warn('expense delete precheck', readErr.message || readErr);
         }
       }
+      let deleteSnapshot = designSnapshot || expenseSnapshot;
+      if (!deleteSnapshot) {
+        try {
+          deleteSnapshot = await getRecordById(tenantToken, tableIdFor(table), recordId, tableAppToken);
+        } catch (readErr) {
+          console.warn('delete snapshot', table, readErr.message || readErr);
+        }
+      }
       const result = await writeWithUserFallback(tenantToken, userAccessToken, function(tok, asUser) {
         return deleteRecord(tok, tableIdFor(table), recordId, tableAppToken, asUser);
       });
@@ -13062,16 +13191,19 @@ export default async function handler(req, res) {
           result.accSync = { ok: false, error: accErr.message || String(accErr) };
         }
       }
-      if (table === 'designs' && designSnapshot) {
-        try {
+      try {
+        if (table === 'designs' && designSnapshot) {
           const logToken = await getToken();
           const who = await requireSignedInMember(req);
           const user = who.ok ? who.auth.user : {};
           const title = String((designSnapshot.fields && (designSnapshot.fields['主類別'] || designSnapshot.fields['設計項目名稱'])) || '設計任務');
           await saveDesignDeleteLog(logToken, {
             designId: recordId,
+            recordId: recordId,
+            kind: '設計任務',
             taskName: title,
-            applicant: (user && (user.name || user.enName)) || 'PM',
+            projectName: deleteLogProjectName('designs', designSnapshot.fields || {}),
+            applicant: (who.ok && who.auth.memberName) || (user && (user.name || user.enName)) || 'PM',
             openId: (user && user.openId) || '',
             when: formatTaipeiStamp(new Date()),
             reason: String(req.query.reason || '').slice(0, 500),
@@ -13080,9 +13212,11 @@ export default async function handler(req, res) {
             rejectNote: '',
             handledAt: formatTaipeiStamp(new Date())
           }, false);
-        } catch (logErr) {
-          console.error('design delete log', logErr);
+        } else {
+          await logDeletedRecord(req, table, recordId, deleteSnapshot);
         }
+      } catch (logErr) {
+        console.error('delete log', table, logErr);
       }
       return res.status(200).json(result);
     }

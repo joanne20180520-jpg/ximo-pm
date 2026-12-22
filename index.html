@@ -1994,7 +1994,8 @@ button.btn-loading::after{content:'…';margin-left:2px}
     <div id="pg-ddel" class="page">
       <div class="ddel-page">
         <div class="ddel-toolbar">
-          <h3>設計刪除紀錄</h3>
+          <h3>刪除紀錄</h3>
+          <select id="ddel-kind" onchange="renderDesignDeleteLogPage()"></select>
           <select id="ddel-person" onchange="renderDesignDeleteLogPage()"></select>
           <select id="ddel-year" onchange="renderDesignDeleteLogPage()"></select>
           <select id="ddel-month" onchange="renderDesignDeleteLogPage()"></select>
@@ -22551,6 +22552,9 @@ function localDesignDeleteLogRows() {
       id: 'local-' + rec.record_id,
       taskName: getDesignDisplayName(f) || '設計任務',
       designId: rec.record_id,
+      recordId: rec.record_id,
+      kind: '設計任務',
+      projectName: '',
       applicant: designDeletePlain(f['刪除申請人']),
       year: parts.year,
       month: parts.month,
@@ -22665,23 +22669,32 @@ function renderDesignDeleteLogPage() {
   var area = document.getElementById('ddel-area');
   if (!area) return;
   var rows = designDeleteLogRows || [];
+  var kindEl = document.getElementById('ddel-kind');
   var personEl = document.getElementById('ddel-person');
   var yearEl = document.getElementById('ddel-year');
   var monthEl = document.getElementById('ddel-month');
   var dayEl = document.getElementById('ddel-day');
+  var kind = kindEl ? kindEl.value : '';
   var person = personEl ? personEl.value : '';
   var year = yearEl ? yearEl.value : '';
   var month = monthEl ? monthEl.value : '';
   var day = dayEl ? dayEl.value : '';
+  var kinds = [];
   var people = [];
   var years = [];
   rows.forEach(function(row) {
+    var rowKind = row.kind || (row.designId ? '設計任務' : '紀錄');
+    if (kinds.indexOf(rowKind) < 0) kinds.push(rowKind);
     var who = row.applicant || '未填申請人';
     if (people.indexOf(who) < 0) people.push(who);
     if (row.year && years.indexOf(row.year) < 0) years.push(row.year);
   });
+  kinds.sort(function(a, b) { return a.localeCompare(b, 'zh-Hant'); });
   people.sort(function(a, b) { return a.localeCompare(b, 'zh-Hant'); });
   years.sort(function(a, b) { return b.localeCompare(a); });
+  kind = fillDesignDeleteLogSelect(kindEl, [{ value: '', label: '全部類別' }].concat(kinds.map(function(name) {
+    return { value: name, label: name };
+  })), kind);
   person = fillDesignDeleteLogSelect(personEl, [{ value: '', label: '全部申請人' }].concat(people.map(function(name) {
     return { value: name, label: name };
   })), person);
@@ -22708,7 +22721,9 @@ function renderDesignDeleteLogPage() {
     return { value: d, label: String(Number(d)) + '日' };
   })), day);
   var filtered = rows.filter(function(row) {
+    var rowKind = row.kind || (row.designId ? '設計任務' : '紀錄');
     var who = row.applicant || '未填申請人';
+    if (kind && rowKind !== kind) return false;
     if (person && who !== person) return false;
     if (year && row.year !== year) return false;
     if (month && row.month !== month) return false;
@@ -22716,7 +22731,7 @@ function renderDesignDeleteLogPage() {
     return true;
   });
   if (!filtered.length) {
-    area.innerHTML = '<div class="ddel-empty">' + (rows.length ? '這個條件沒有刪除紀錄' : '尚無刪除申請紀錄') + '</div>';
+    area.innerHTML = '<div class="ddel-empty">' + (rows.length ? '這個條件沒有刪除紀錄' : '尚無刪除紀錄') + '</div>';
     return;
   }
   var groups = {};
@@ -22736,12 +22751,14 @@ function renderDesignDeleteLogPage() {
       return ((b.year || '') + (b.month || '') + (b.day || '') + (b.when || '')).localeCompare((a.year || '') + (a.month || '') + (a.day || '') + (a.when || ''));
     });
     html += '<div class="ddel-person"><h4>' + escHtml(who) + '（' + list.length + '）</h4>';
-    html += '<div style="overflow-x:auto"><table class="dt"><thead><tr><th>日期</th><th>任務</th><th>結果</th><th>原因</th><th>駁回說明</th><th>申請人已看過</th></tr></thead><tbody>';
+    html += '<div style="overflow-x:auto"><table class="dt"><thead><tr><th>日期</th><th>類別</th><th>內容</th><th>標案</th><th>結果</th><th>原因</th><th>駁回說明</th><th>申請人已看過</th></tr></thead><tbody>';
     list.forEach(function(row) {
       var dateText = (row.year && row.month && row.day) ? (row.year + '/' + row.month + '/' + row.day) : (row.when || '—');
       if (row.when && dateText !== row.when) dateText += ' ' + String(row.when).replace(/^\d{4}\D+\d{1,2}\D+\d{1,2}\s*/, '');
       html += '<tr><td style="white-space:nowrap">' + escHtml(dateText) + '</td>';
-      html += '<td>' + escHtml(row.taskName || '設計任務') + '</td>';
+      html += '<td>' + escHtml(row.kind || (row.designId ? '設計任務' : '紀錄')) + '</td>';
+      html += '<td>' + escHtml(row.taskName || '紀錄') + '</td>';
+      html += '<td>' + escHtml(row.projectName || '—') + '</td>';
       html += '<td>' + escHtml(row.result || '—') + '</td>';
       html += '<td>' + escHtml(row.reason || '—') + '</td>';
       html += '<td>' + escHtml(row.rejectNote || '—') + '</td>';
