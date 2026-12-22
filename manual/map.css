@@ -10,7 +10,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--seal);outline-offset:2px}
 h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.25}
 [hidden]{display:none!important}
-#home{max-width:1180px;margin:0 auto;padding:28px 20px 48px}
+#home{width:100%;margin:0 auto;padding:28px 20px 48px}
+.hero,#map-block{max-width:1180px;margin-left:auto;margin-right:auto}
 .hero{margin-bottom:16px}
 .hero h1{font-size:30px;letter-spacing:.08em}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-bottom:16px}
@@ -29,7 +30,7 @@ h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.25}
 .stn b{margin-top:12px;font-size:17px;font-family:var(--f-display)}
 .stn small{margin-top:2px;font-size:12.5px;color:var(--mute);line-height:1.45}
 .flag{position:absolute;transform:translate(-50%,-50%);font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--mute)}
-#steps{margin-top:28px}
+#steps{margin-top:28px;width:100%}
 .bar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
 .bar h2{font-size:24px}
 .bar .num{font:900 24px/1 var(--f-display);color:var(--seal)}
@@ -39,8 +40,8 @@ h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.25}
 .stage-wrap{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
 .stage-label{font-size:12px;color:var(--mute);margin:0 0 8px 2px;letter-spacing:.06em}
 .stage{display:block;padding:0;background:#f4efe4;border-radius:10px}
-#shotbox{position:relative;overflow:hidden;border-radius:8px;background:#f4efe4}
-#shotimg{width:100%;display:block;border-radius:8px}
+#shotbox{position:relative;overflow:hidden;border-radius:8px;background:#f4efe4;display:flex;justify-content:center}
+#shotimg{width:100%;max-width:1400px;height:auto;display:block;border-radius:8px}
 .panel{container-type:inline-size;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px;position:sticky;top:16px;height:min(560px,calc(100vh - 32px))}
 .panel-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding-right:2px}
 .panel .nav{flex:none}
