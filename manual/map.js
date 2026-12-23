@@ -52,9 +52,6 @@
     var list = (st && st.steps) || [];
     var r = mapRole();
     if (id === 1 && r !== '管理員') list = list.filter(function(s) { return !s.admin; });
-    if (id === 5 && r === 'PM') {
-      list = list.filter(function(s) { return s.role === 'PM'; });
-    }
     return list;
   }
   function nextVisibleStation(id) {
