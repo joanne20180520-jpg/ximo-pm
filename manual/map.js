@@ -52,10 +52,8 @@
     var list = (st && st.steps) || [];
     var r = mapRole();
     if (id === 1 && r !== '管理員') list = list.filter(function(s) { return !s.admin; });
-    if (id === 5) {
-      if (r === 'PM') list = list.filter(function(s) { return s.role === 'PM'; });
-      else if (r === '設計師') list = list.filter(function(s) { return s.role === '設計師'; });
-      else if (r === '設計主管') list = list.filter(function(s) { return s.role === '主管'; });
+    if (id === 5 && r === 'PM') {
+      list = list.filter(function(s) { return s.role === 'PM'; });
     }
     return list;
   }

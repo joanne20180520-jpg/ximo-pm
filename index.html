@@ -6,7 +6,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="ximo-build" content="20261223v1">
+<meta name="ximo-build" content="20261223v3">
 <script>
 (function () {
   try {
@@ -2842,6 +2842,7 @@ function visibleManualQuestions(pageId) {
       return true;
     }
     if (role === '管理員') return true;
+    if ((role === '設計師' || role === '設計主管') && pageId === 'pg-d') return true;
     if (role === '會計' || role === 'PM') return q.role === 'PM';
     return q.role === role;
   });
