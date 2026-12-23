@@ -6,7 +6,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="ximo-build" content="20261223v5">
+<meta name="ximo-build" content="20261223v6">
 <script>
 (function () {
   try {
@@ -1749,7 +1749,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
   </nav>
   <div id="m-proj-picker-mount" aria-label="選擇標案"></div>
   <div class="topbar-actions">
-    <button type="button" class="tbar-help" id="btn-manual" onclick="toggleManualDrawer()" title="開啟操作手冊">操作手冊</button>
+    <button type="button" class="tbar-help" id="btn-manual" onclick="toggleManualDrawer()" title="開啟操作地圖">操作地圖</button>
     <button type="button" class="m-nav-btn" id="m-nav-btn" onclick="toggleMobileNav()" aria-label="選單"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M4 6.5h16M4 12h16M4 17.5h16"/></svg></button>
   </div>
 </div>
@@ -1764,7 +1764,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
   <div class="m-nav-extra">
     <button type="button" id="m-nav-tasks" onclick="openMobileSheet('lp')">任務／標案</button>
     <button type="button" id="m-nav-todos" onclick="openMobileSheet('rp')">待辦提醒</button>
-    <button type="button" onclick="closeMobileNav();toggleManualDrawer(true)">操作手冊</button>
+    <button type="button" onclick="closeMobileNav();toggleManualDrawer(true)">操作地圖</button>
   </div>
 </nav>
 <div class="m-sheet-backdrop" id="m-sheet-backdrop" onclick="closeMobileSheet()"></div>
@@ -2026,7 +2026,7 @@ button.btn-loading::after{content:'…';margin-left:2px}
 
     <!-- 操作手冊 -->
     <div id="pg-manual" class="page">
-      <iframe id="manual-page-frame" title="操作手冊"></iframe>
+      <iframe id="manual-page-frame" title="操作地圖"></iframe>
     </div>
 
     <!-- AI 分析 -->
@@ -3095,6 +3095,7 @@ var DEEP_LINK_PAGES = {
   'ai分析': 'pg-ai',
   'AI分析': 'pg-ai',
   manual: 'pg-manual',
+  '操作地圖': 'pg-manual',
   '操作手冊': 'pg-manual',
   '手冊': 'pg-manual'
 };
