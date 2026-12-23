@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>璽墨操作手冊</title>
+<script>
+(function () {
+  var dest = location.origin + '/?page=manual';
+  var ua = navigator.userAgent || '';
+  var inLark = !!window.tt || /Lark|Feishu|LARK|feishu/i.test(ua);
+  if (inLark) {
+    location.replace(dest);
+    return;
+  }
+  location.replace('https://applink.larksuite.com/client/web_url/open?mode=appCenter&url=' + encodeURIComponent(dest));
+})();
+</script>
+</head>
+<body></body>
+</html>
