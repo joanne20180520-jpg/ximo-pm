@@ -6,7 +6,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="ximo-build" content="20261222v3">
+<meta name="ximo-build" content="20261223v1">
 <script>
 (function () {
   try {
@@ -3092,7 +3092,10 @@ var DEEP_LINK_PAGES = {
   // AI 分析
   ai: 'pg-ai',
   'ai分析': 'pg-ai',
-  'AI分析': 'pg-ai'
+  'AI分析': 'pg-ai',
+  manual: 'pg-manual',
+  '操作手冊': 'pg-manual',
+  '手冊': 'pg-manual'
 };
 
 function extractRecId(raw) {
@@ -3374,6 +3377,17 @@ function applyDeepLinkPage() {
     }
     sessionStorage.removeItem(DEEP_LINK_STORAGE_KEY);
     if (!isPageAllowed(pageId)) return;
+    if (pageId === 'pg-manual') {
+      openManualPage('');
+      if (window.history.replaceState) {
+        var manualUrl = new URL(window.location.href);
+        manualUrl.searchParams.delete('page');
+        manualUrl.searchParams.delete('tab');
+        var manualQs = manualUrl.searchParams.toString();
+        window.history.replaceState({}, '', manualUrl.pathname + (manualQs ? '?' + manualQs : '') + manualUrl.hash);
+      }
+      return;
+    }
     var btn = document.querySelector('.tbar-tab[onclick*="' + pageId + '"]');
     if (!btn) return;
     sw(btn, pageId);
