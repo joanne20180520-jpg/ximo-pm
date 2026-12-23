@@ -6,7 +6,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="ximo-build" content="20261223v4">
+<meta name="ximo-build" content="20261223v5">
 <script>
 (function () {
   try {
@@ -3168,6 +3168,7 @@ function captureDeepLinkFromUrl() {
     if (taskId) sessionStorage.setItem(DEEP_LINK_TASK_KEY, taskId);
     if (milestoneId) sessionStorage.setItem(DEEP_LINK_MILESTONE_KEY, milestoneId);
     var page = (params.get('page') || params.get('tab') || '').trim();
+    if (!page && /^\/m\/?$/.test(location.pathname || '')) page = 'manual';
     if (!page && taskId) page = 'schedule';
     if (!page && (designId || versionId)) page = 'design';
     if (!page && milestoneId) page = 'milestones';
@@ -3364,6 +3365,7 @@ function applyDeepLinkPage() {
     if (!designId && versionId) designId = resolveDesignIdFromVersion(versionId);
     if (!pageId) {
       var page = (params.get('page') || params.get('tab') || '').trim();
+      if (!page && /^\/m\/?$/.test(location.pathname || '')) page = 'manual';
       if (!page && taskId) page = 'schedule';
       if (!page && (designId || versionId)) page = 'design';
       if (!page && milestoneId) page = 'milestones';
@@ -3384,6 +3386,7 @@ function applyDeepLinkPage() {
         var manualUrl = new URL(window.location.href);
         manualUrl.searchParams.delete('page');
         manualUrl.searchParams.delete('tab');
+        if (/^\/m\/?$/.test(manualUrl.pathname || '')) manualUrl.pathname = '/';
         var manualQs = manualUrl.searchParams.toString();
         window.history.replaceState({}, '', manualUrl.pathname + (manualQs ? '?' + manualQs : '') + manualUrl.hash);
       }

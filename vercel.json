@@ -80,6 +80,8 @@
   "rewrites": [
     { "source": "/go", "destination": "/go/index.html" },
     { "source": "/gm", "destination": "/gm/index.html" },
+    { "source": "/m", "destination": "/index.html" },
+    { "source": "/m/", "destination": "/index.html" },
     { "source": "/api/parse-budget", "destination": "/api/parse-budget.js" },
     { "source": "/api/upload-file", "destination": "/api/upload-file.js" },
     { "source": "/api/lark", "destination": "/api/lark.js" },
